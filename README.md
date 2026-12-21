@@ -183,9 +183,9 @@ Most document-processing endpoints return a `PdfGateDocument` containing metadat
 and optional `fileUrl` when `preSignedUrlExpiresIn` is provided. To download the file bytes, call
 `getFile` with the document id.
 
-Envelope operations such as `createEnvelope`, `getEnvelope`, `sendEnvelope`, and `voidEnvelope`
-return a `PDFGateEnvelope`, which includes the envelope `id`, envelope status, per-document
-recipient state, timestamps, and optional metadata.
+Envelope operations such as `createEnvelope`, `getEnvelope`, `sendEnvelope`, `voidEnvelope`, and
+`changeEnvelopeRecipient` return a `PDFGateEnvelope`, which includes the envelope `id`, envelope
+status, per-document recipient state, timestamps, and optional metadata.
 
 `createEmbedLink` returns a `PdfGateEmbedLinkResponse` with the embedded signing `url` and its
 `expiresAt` timestamp. Recipient directory methods `createRecipient`, `getRecipient`,
@@ -328,7 +328,8 @@ client.deleteWebhook(DeleteWebhookParams.builder()
 The subscribable events are exposed via `WebhookEventType`: `ENVELOPE_SENT`, `ENVELOPE_COMPLETED`,
 `ENVELOPE_EXPIRED`, `ENVELOPE_VOIDED`, `ENVELOPE_DELETED`, `ENVELOPE_RECIPIENT_SIGNED`,
 `ENVELOPE_RECIPIENT_ACTIVATED` (it became a recipient's turn to sign on a document with a signing
-order), `ENVELOPE_DOCUMENT_COMPLETED`, `RECIPIENT_SIGNATURE_ENROLLED`, and
+order), `ENVELOPE_RECIPIENT_CHANGED` (a recipient who had not signed was replaced with another
+recipient on a document), `ENVELOPE_DOCUMENT_COMPLETED`, `RECIPIENT_SIGNATURE_ENROLLED`, and
 `RECIPIENT_SIGNATURE_REVOKED`. The webhook URL must be publicly accessible (localhost is not
 supported).
 
@@ -530,6 +531,37 @@ PdfGateEmbedLinkResponse embedLink = client.createEmbedLink(CreateEmbedLinkParam
 When the signing session ends, the iframe redirects to `returnUrl` with `event`
 (`signing_complete`, `voided`, `expired`, or `not_found`), `envelopeId`, `documentId`, and
 `recipientId` appended as query parameters. Existing query parameters on `returnUrl` are preserved.
+
+## Change an envelope recipient
+
+Replace a recipient who has not signed with another recipient, on an envelope in `created` or
+`in_progress` status. A recipient who has signed a document cannot be changed on that document. The
+new recipient is an existing recipient and must be different from the one being replaced, so create
+a new person with `createRecipient` first. The new recipient keeps the role, fields and signing
+order of the previous one.
+
+```java
+PdfGateRecipientResponse newRecipient = client.createRecipient(CreateRecipientParams.builder()
+    .email("maria@example.com")
+    .name("Maria Jones")
+    .build());
+
+PDFGateEnvelope envelope = client.changeEnvelopeRecipient(ChangeEnvelopeRecipientParams.builder()
+    .id(envelopeId)
+    .recipientId(recipientId) // the recipient to replace
+    .newRecipientId(newRecipient.getId())
+    .documentIds(Collections.singletonList(documentId)) // optional
+    .build());
+
+System.out.println(envelope.getDocuments().get(0).getRecipients().get(0).getRecipientId().get());
+```
+
+Without `documentIds` the change applies to every document of the envelope that the recipient has
+not signed. The change applies to all of the documents or to none. An embedded recipient stays
+embedded, and embed links created before the change stop working, so always create a new link with
+`createEmbedLink` and the `recipientId` of the new recipient. Each changed document triggers the
+`envelope.recipient.changed` webhook event with `sourceDocumentId`, `newRecipientId` and
+`previousRecipientId`.
 
 ## Manage recipients
 

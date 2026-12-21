@@ -1554,6 +1554,173 @@ public class PdfGateTest {
   }
 
   @Test
+  public void changeEnvelopeRecipientSendsBodyAndParsesEnvelopeResponse() throws Exception {
+    String body = PdfGateJson.gson().toJson(mapOf(
+        "id", "env_123",
+        "status", "in_progress",
+        "documents", java.util.Collections.singletonList(mapOf(
+            "sourceDocumentId", "doc_123",
+            "recipients", java.util.Collections.singletonList(mapOf(
+                "recipientId", "rec_new",
+                "email", "maria@example.com",
+                "status", "pending",
+                "fields", java.util.Collections.emptyList()
+            )),
+            "status", "pending"
+        )),
+        "createdAt", "2024-02-13T15:56:12.607Z"
+    ));
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(new MockResponse()
+          .setResponseCode(201)
+          .setHeader("Content-Type", "application/json")
+          .setBody(body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PDFGateEnvelope result = pdfGateClient.changeEnvelopeRecipient(
+          ChangeEnvelopeRecipientParams.builder()
+              .id("env_123")
+              .recipientId("rec_old")
+              .documentIds(java.util.Collections.singletonList("doc_123"))
+              .newRecipientId("rec_new")
+              .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("POST", request.getMethod(), "method should be POST");
+      Assertions.assertEquals("/envelope/env_123/change-recipient", request.getPath(),
+          "path should target the envelope change recipient endpoint");
+      JsonObject requestJson =
+          PdfGateJson.gson().fromJson(request.getBody().readUtf8(), JsonObject.class);
+      Assertions.assertEquals(3, requestJson.size(),
+          "body should only contain the recipient ids and the document ids");
+      Assertions.assertEquals("rec_old", requestJson.get("recipientId").getAsString(),
+          "recipientId should be forwarded");
+      Assertions.assertEquals(1, requestJson.getAsJsonArray("documentIds").size(),
+          "documentIds should be forwarded");
+      Assertions.assertEquals("doc_123",
+          requestJson.getAsJsonArray("documentIds").get(0).getAsString(),
+          "documentIds should be forwarded");
+      Assertions.assertEquals("rec_new", requestJson.get("newRecipientId").getAsString(),
+          "newRecipientId should be forwarded");
+      Assertions.assertEquals("env_123", result.getId(), "envelope id should be parsed");
+      Assertions.assertEquals(EnvelopeStatus.IN_PROGRESS, result.getStatus(),
+          "status should parse as in progress");
+      Assertions.assertEquals(Optional.of("rec_new"),
+          result.getDocuments().get(0).getRecipients().get(0).getRecipientId(),
+          "new recipient id should be parsed");
+    }
+  }
+
+  @Test
+  public void changeEnvelopeRecipientOmitsDocumentIdsWhenUnset() throws Exception {
+    String body = PdfGateJson.gson().toJson(mapOf(
+        "id", "env_123",
+        "status", "created",
+        "documents", java.util.Collections.emptyList(),
+        "createdAt", "2024-02-13T15:56:12.607Z"
+    ));
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(new MockResponse()
+          .setResponseCode(201)
+          .setHeader("Content-Type", "application/json")
+          .setBody(body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      pdfGateClient.changeEnvelopeRecipient(ChangeEnvelopeRecipientParams.builder()
+          .id("env_123")
+          .recipientId("rec_old")
+          .newRecipientId("rec_new")
+          .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("/envelope/env_123/change-recipient", request.getPath(),
+          "path should target the envelope change recipient endpoint");
+      JsonObject requestJson =
+          PdfGateJson.gson().fromJson(request.getBody().readUtf8(), JsonObject.class);
+      Assertions.assertFalse(requestJson.has("documentIds"),
+          "unset documentIds should be omitted from the request");
+      Assertions.assertEquals(2, requestJson.size(),
+          "body should only contain the recipient ids");
+      Assertions.assertEquals("rec_old", requestJson.get("recipientId").getAsString(),
+          "recipientId should be forwarded");
+      Assertions.assertEquals("rec_new", requestJson.get("newRecipientId").getAsString(),
+          "newRecipientId should be forwarded");
+    }
+  }
+
+  @Test
+  public void changeEnvelopeRecipientAsyncReturnsEnvelopeResponse() throws Exception {
+    String body = PdfGateJson.gson().toJson(mapOf(
+        "id", "env_123",
+        "status", "created",
+        "documents", java.util.Collections.emptyList(),
+        "createdAt", "2024-02-13T15:56:12.607Z"
+    ));
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(new MockResponse()
+          .setResponseCode(201)
+          .setHeader("Content-Type", "application/json")
+          .setBody(body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PDFGateEnvelope result = pdfGateClient.changeEnvelopeRecipientAsync(
+          ChangeEnvelopeRecipientParams.builder()
+              .id("env_123")
+              .recipientId("rec_old")
+              .newRecipientId("rec_new")
+              .build()).get(2, TimeUnit.SECONDS);
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("POST", request.getMethod(), "method should be POST");
+      Assertions.assertEquals("/envelope/env_123/change-recipient", request.getPath(),
+          "path should target the envelope change recipient endpoint");
+      Assertions.assertEquals("env_123", result.getId(), "envelope id should be parsed");
+      Assertions.assertEquals(EnvelopeStatus.CREATED, result.getStatus(),
+          "status should parse as created");
+    }
+  }
+
+  @Test
+  public void changeEnvelopeRecipientRequiresTheEnvelopeAndRecipientIds() {
+    PdfGate pdfGateClient = buildClient("http://localhost");
+
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.changeEnvelopeRecipientCall(ChangeEnvelopeRecipientParams.builder()
+            .recipientId("rec_old")
+            .newRecipientId("rec_new")
+            .build()),
+        "a missing envelope id should be rejected");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.changeEnvelopeRecipientCall(ChangeEnvelopeRecipientParams.builder()
+            .id("env_123")
+            .newRecipientId("rec_new")
+            .build()),
+        "a missing recipientId should be rejected");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.changeEnvelopeRecipientCall(ChangeEnvelopeRecipientParams.builder()
+            .id("env_123")
+            .recipientId("rec_old")
+            .build()),
+        "a missing newRecipientId should be rejected");
+  }
+
+  @Test
+  public void webhookEventTypeSerializesTheEnvelopeRecipientChangedEvent() {
+    Assertions.assertEquals("\"envelope.recipient.changed\"",
+        PdfGateJson.gson().toJson(WebhookEventType.ENVELOPE_RECIPIENT_CHANGED),
+        "event type should serialize to its wire value");
+    Assertions.assertEquals(WebhookEventType.ENVELOPE_RECIPIENT_CHANGED,
+        PdfGateJson.gson().fromJson("\"envelope.recipient.changed\"", WebhookEventType.class),
+        "event type should parse from its wire value");
+  }
+
+  @Test
   public void createRecipientSendsBodyAndParsesResponse() throws Exception {
     String body = PdfGateJson.gson().toJson(mapOf(
         "id", "rec_123",

@@ -84,6 +84,10 @@ final class UrlBuilder {
     return baseUrl + "/envelope/" + id + "/embed-link";
   }
 
+  String changeEnvelopeRecipient(String id) {
+    return baseUrl + "/envelope/" + id + "/change-recipient";
+  }
+
   String recipient() {
     return baseUrl + "/recipient";
   }

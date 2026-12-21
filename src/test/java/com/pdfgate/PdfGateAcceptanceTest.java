@@ -477,4 +477,85 @@ public class PdfGateAcceptanceTest {
         "deleted envelope should no longer be retrievable");
   }
 
+  @Test
+  public void changeEnvelopeRecipientReplacesTheRecipient() throws Exception {
+    // The recipients are embedded and the envelope is never sent, so no emails
+    // are delivered.
+    String stamp = UUID.randomUUID().toString();
+    PdfGateRecipientResponse recipient = client.createRecipient(CreateRecipientParams.builder()
+        .email("java-sdk-change-" + stamp + "@example.com")
+        .name("Java SDK Change Acceptance")
+        .build());
+    PdfGateRecipientResponse newRecipient = client.createRecipient(CreateRecipientParams.builder()
+        .email("java-sdk-change-new-" + stamp + "@example.com")
+        .name("Java SDK Change Acceptance New")
+        .build());
+
+    PDFGateEnvelope created = client.createEnvelope(CreateEnvelopeParams.builder()
+        .requesterName("PDFGate Java SDK Acceptance Tests")
+        .documents(Collections.singletonList(
+            EnvelopeDocument.builder()
+                .sourceDocumentId(envelopeSourceDocumentId)
+                .name("Change Recipient Agreement")
+                .recipients(Collections.singletonList(
+                    EnvelopeRecipient.builder()
+                        .recipientId(recipient.getId())
+                        .embedded(true)
+                        .build()
+                ))
+                .build()
+        ))
+        .build());
+
+    try {
+      PdfGateException sameRecipient = Assertions.assertThrows(PdfGateException.class, () ->
+          client.changeEnvelopeRecipient(ChangeEnvelopeRecipientParams.builder()
+              .id(created.getId())
+              .recipientId(recipient.getId())
+              .newRecipientId(recipient.getId())
+              .build()),
+          "the same recipient as recipientId and newRecipientId should be rejected");
+      Assertions.assertEquals(400, sameRecipient.getStatusCode(), "status code should be 400");
+
+      PDFGateEnvelope changed = client.changeEnvelopeRecipient(
+          ChangeEnvelopeRecipientParams.builder()
+              .id(created.getId())
+              .recipientId(recipient.getId())
+              .documentIds(Collections.singletonList(envelopeSourceDocumentId))
+              .newRecipientId(newRecipient.getId())
+              .build());
+
+      Assertions.assertEquals(created.getId(), changed.getId(), "envelope id should match");
+      Assertions.assertEquals(1, changed.getDocuments().get(0).getRecipients().size(),
+          "the document should still have one recipient");
+
+      EnvelopeRecipientResponse envelopeRecipient =
+          changed.getDocuments().get(0).getRecipients().get(0);
+      Assertions.assertEquals(java.util.Optional.of(newRecipient.getId()),
+          envelopeRecipient.getRecipientId(), "recipient id should be the new recipient");
+      Assertions.assertEquals(newRecipient.getEmail(), envelopeRecipient.getEmail(),
+          "email should be the new recipient's email");
+      Assertions.assertTrue(envelopeRecipient.isEmbedded(),
+          "the new recipient should stay embedded");
+      Assertions.assertEquals(DocumentRecipientStatus.PENDING, envelopeRecipient.getStatus(),
+          "the new recipient should be pending");
+
+      PdfGateException replacedRecipient = Assertions.assertThrows(PdfGateException.class, () ->
+          client.changeEnvelopeRecipient(ChangeEnvelopeRecipientParams.builder()
+              .id(created.getId())
+              .recipientId(recipient.getId())
+              .newRecipientId(newRecipient.getId())
+              .build()),
+          "a recipient who is no longer on the envelope should be rejected");
+      Assertions.assertEquals(404, replacedRecipient.getStatusCode(),
+          "status code should be 404");
+    } finally {
+      client.voidEnvelope(VoidEnvelopeParams.builder()
+          .id(created.getId())
+          .reason("Acceptance test cleanup")
+          .build());
+      client.deleteEnvelope(DeleteEnvelopeParams.builder().id(created.getId()).build());
+    }
+  }
+
 }

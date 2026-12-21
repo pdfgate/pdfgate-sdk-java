@@ -46,6 +46,14 @@ public enum WebhookEventType {
   @SerializedName("envelope.recipient.activated")
   ENVELOPE_RECIPIENT_ACTIVATED,
   /**
+   * A recipient who had not signed was replaced with another recipient on a document.
+   *
+   * <p>The event data contains {@code sourceDocumentId}, {@code newRecipientId}, and
+   * {@code previousRecipientId}. Fires once for each changed document.
+   */
+  @SerializedName("envelope.recipient.changed")
+  ENVELOPE_RECIPIENT_CHANGED,
+  /**
    * A document within an envelope was completed.
    */
   @SerializedName("envelope.document.completed")

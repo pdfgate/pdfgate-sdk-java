@@ -512,6 +512,59 @@ public final class PdfGate {
   }
 
   /**
+   * Replaces an envelope recipient who has not signed with another recipient and
+   * returns the updated envelope metadata response.
+   *
+   * <p>The envelope must be in {@code created} or {@code in_progress} status. A
+   * recipient who has signed a document cannot be changed on that document. The new
+   * recipient is an existing recipient and must be different from the one being
+   * replaced, so create a new person with
+   * {@link #createRecipient(CreateRecipientParams)} first. The new recipient keeps
+   * the role, fields and signing order of the previous one. Without
+   * {@code documentIds} the change applies to every document of the envelope that
+   * the recipient has not signed. The change applies to all of the documents or to
+   * none.
+   *
+   * <p>An embedded recipient stays embedded. Embed links created before the change
+   * stop working, so always create a new one with
+   * {@link #createEmbedLink(CreateEmbedLinkParams)} and the {@code recipientId} of
+   * the new recipient. Each changed document triggers the
+   * {@code envelope.recipient.changed} webhook event.
+   *
+   * @param params parameters for the change envelope recipient request.
+   * @return the updated envelope metadata.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PDFGateEnvelope changeEnvelopeRecipient(ChangeEnvelopeRecipientParams params)
+      throws IOException {
+    return PdfGateCallExecutor.execute(changeEnvelopeRecipientCall(params));
+  }
+
+  /**
+   * Replaces an envelope recipient who has not signed with another recipient
+   * asynchronously and returns the updated envelope metadata response.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the change envelope recipient request.
+   * @return a future that completes with the updated envelope metadata.
+   */
+  public CompletableFuture<PDFGateEnvelope> changeEnvelopeRecipientAsync(
+      ChangeEnvelopeRecipientParams params) {
+    return enqueuer.enqueueAsFuture(changeEnvelopeRecipientCall(params));
+  }
+
+  /**
+   * Builds a call that expects an envelope JSON response.
+   *
+   * @param params parameters for the change envelope recipient request.
+   * @return a call that yields a {@link PDFGateEnvelope} response.
+   */
+  public CallEnvelope changeEnvelopeRecipientCall(ChangeEnvelopeRecipientParams params) {
+    return new PdfGateEnvelopeCall(callBuilder.buildChangeEnvelopeRecipientCall(params));
+  }
+
+  /**
    * Creates a stored recipient and returns the recipient metadata response.
    *
    * <p>The email is stored lowercased and cannot be changed after creation. Emails

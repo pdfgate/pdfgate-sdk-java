@@ -383,6 +383,27 @@ final class PdfGateCallBuilder {
   }
 
   /**
+   * Builds the call for changing a recipient of an envelope.
+   */
+  Call buildChangeEnvelopeRecipientCall(ChangeEnvelopeRecipientParams params) {
+    validateChangeEnvelopeRecipientParams(params);
+    ChangeEnvelopeRecipientJsonPayload payload = new ChangeEnvelopeRecipientJsonPayload(
+        params.getRecipientId(),
+        params.getDocumentIds(),
+        params.getNewRecipientId()
+    );
+    String jsonBody = PdfGateJson.gson().toJson(payload);
+    RequestBody body = RequestBody.create(jsonBody, JSON_MEDIA_TYPE);
+    Request request = authorizedRequestFor(urlBuilder.changeEnvelopeRecipient(params.getId()))
+        .post(body)
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
    * Builds the call for creating a stored recipient.
    */
   Call buildCreateRecipientCall(CreateRecipientParams params) {
@@ -1002,6 +1023,24 @@ final class PdfGateCallBuilder {
   }
 
   /**
+   * Validates change envelope recipient request parameters.
+   */
+  private void validateChangeEnvelopeRecipientParams(ChangeEnvelopeRecipientParams params) {
+    if (params == null) {
+      throw new IllegalArgumentException("params must be provided.");
+    }
+    if (Strings.isBlank(params.getId())) {
+      throw new IllegalArgumentException("id must be provided.");
+    }
+    if (Strings.isBlank(params.getRecipientId())) {
+      throw new IllegalArgumentException("recipientId must be provided.");
+    }
+    if (Strings.isBlank(params.getNewRecipientId())) {
+      throw new IllegalArgumentException("newRecipientId must be provided.");
+    }
+  }
+
+  /**
    * Validates create recipient request parameters.
    */
   private void validateCreateRecipientParams(CreateRecipientParams params) {
@@ -1167,6 +1206,19 @@ final class PdfGateCallBuilder {
       this.documentId = documentId;
       this.recipientId = recipientId;
       this.returnUrl = returnUrl;
+    }
+  }
+
+  private static final class ChangeEnvelopeRecipientJsonPayload {
+    private final String recipientId;
+    private final java.util.List<String> documentIds;
+    private final String newRecipientId;
+
+    private ChangeEnvelopeRecipientJsonPayload(
+        String recipientId, java.util.List<String> documentIds, String newRecipientId) {
+      this.recipientId = recipientId;
+      this.documentIds = documentIds;
+      this.newRecipientId = newRecipientId;
     }
   }
 

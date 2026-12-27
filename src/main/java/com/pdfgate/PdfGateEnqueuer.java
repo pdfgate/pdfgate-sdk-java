@@ -68,6 +68,21 @@ final class PdfGateEnqueuer {
   }
 
   /**
+   * Enqueues a JSON response call and maps the response to {@link PdfGateBrandingResponse}.
+   */
+  public void enqueue(CallBranding call, PdfGateCallback<PdfGateBrandingResponse> callback) {
+    call.enqueue(new PdfGateBrandingResponseParserCallback(callback));
+  }
+
+  /**
+   * Enqueues a JSON response call and maps the response to {@link PdfGateBrandingListResponse}.
+   */
+  public void enqueue(CallBrandingList call,
+                      PdfGateCallback<PdfGateBrandingListResponse> callback) {
+    call.enqueue(new PdfGateBrandingListResponseParserCallback(callback));
+  }
+
+  /**
    * Enqueues an empty (no content) response call.
    */
   public void enqueue(CallVoid call, PdfGateCallback<Void> callback) {
@@ -127,6 +142,20 @@ final class PdfGateEnqueuer {
    * Enqueues a recipient list response call and returns a {@link CompletableFuture}.
    */
   public CompletableFuture<PdfGateRecipientListResponse> enqueueAsFuture(CallRecipientList call) {
+    return enqueueAsFuture(call, this::enqueue);
+  }
+
+  /**
+   * Enqueues a branding response call and returns a {@link CompletableFuture}.
+   */
+  public CompletableFuture<PdfGateBrandingResponse> enqueueAsFuture(CallBranding call) {
+    return enqueueAsFuture(call, this::enqueue);
+  }
+
+  /**
+   * Enqueues a branding list response call and returns a {@link CompletableFuture}.
+   */
+  public CompletableFuture<PdfGateBrandingListResponse> enqueueAsFuture(CallBrandingList call) {
     return enqueueAsFuture(call, this::enqueue);
   }
 

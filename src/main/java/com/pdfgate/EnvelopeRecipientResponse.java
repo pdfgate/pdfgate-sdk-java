@@ -22,6 +22,8 @@ public final class EnvelopeRecipientResponse {
   private List<EnvelopeFieldResponse> fields;
   private String signingLink;
   private String previewLink;
+  private String requestSubject;
+  private String requestNote;
 
   /**
    * Creates an empty recipient response for JSON deserialization.
@@ -155,6 +157,26 @@ public final class EnvelopeRecipientResponse {
     return Optional.ofNullable(previewLink);
   }
 
+  /**
+   * Returns the subject of the signature request email set for this recipient only,
+   * if present.
+   *
+   * @return the subject of the signature request email for this recipient, if present.
+   */
+  public Optional<String> getRequestSubject() {
+    return Optional.ofNullable(requestSubject);
+  }
+
+  /**
+   * Returns the message of the signature request email set for this recipient only,
+   * if present.
+   *
+   * @return the message of the signature request email for this recipient, if present.
+   */
+  public Optional<String> getRequestNote() {
+    return Optional.ofNullable(requestNote);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -176,12 +198,15 @@ public final class EnvelopeRecipientResponse {
         && sendSignedCopy == that.sendSignedCopy
         && Objects.equals(fields, that.fields)
         && Objects.equals(signingLink, that.signingLink)
-        && Objects.equals(previewLink, that.previewLink);
+        && Objects.equals(previewLink, that.previewLink)
+        && Objects.equals(requestSubject, that.requestSubject)
+        && Objects.equals(requestNote, that.requestNote);
   }
 
   @Override
   public int hashCode() {
     return Objects.hash(email, recipientId, embedded, status, signedAt, viewedAt, signingOrder,
-        activatedAt, autoSign, sendSignedCopy, fields, signingLink, previewLink);
+        activatedAt, autoSign, sendSignedCopy, fields, signingLink, previewLink, requestSubject,
+        requestNote);
   }
 }

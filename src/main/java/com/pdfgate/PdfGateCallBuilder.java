@@ -1,5 +1,9 @@
 package com.pdfgate;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
 import java.net.URLConnection;
 import okhttp3.Call;
 import okhttp3.HttpUrl;
@@ -17,6 +21,11 @@ final class PdfGateCallBuilder {
    * JSON media type for body encoding.
    */
   private static final MediaType JSON_MEDIA_TYPE = MediaType.get("application/json; charset=utf-8");
+
+  /**
+   * Serializer that keeps explicit JSON nulls, used where the API gives a null a meaning.
+   */
+  private static final Gson NULL_WRITING_GSON = new GsonBuilder().serializeNulls().create();
 
   /**
    * API key used to authenticate requests.
@@ -303,6 +312,9 @@ final class PdfGateCallBuilder {
   Call buildCreateEnvelopeCall(CreateEnvelopeParams params) {
     validateCreateEnvelopeParams(params);
     String jsonBody = PdfGateJson.gson().toJson(params);
+    if (params.isNoBranding()) {
+      jsonBody = createEnvelopeJsonWithNoBranding(params);
+    }
     RequestBody body = RequestBody.create(jsonBody, JSON_MEDIA_TYPE);
     Request request = authorizedRequestFor(urlBuilder.createEnvelope())
         .post(body)
@@ -396,6 +408,96 @@ final class PdfGateCallBuilder {
     RequestBody body = RequestBody.create(jsonBody, JSON_MEDIA_TYPE);
     Request request = authorizedRequestFor(urlBuilder.changeEnvelopeRecipient(params.getId()))
         .post(body)
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
+   * Builds the call for creating a branding.
+   */
+  Call buildCreateBrandingCall(CreateBrandingParams params) {
+    validateCreateBrandingParams(params);
+    MultipartBody.Builder bodyBuilder = new MultipartBody.Builder()
+        .setType(MultipartBody.FORM);
+    addBrandingFields(bodyBuilder, params.getName(), params.getPrimaryColor(),
+        params.getIsDefault(), params.getMetadata(), params.getLogo());
+    Request request = authorizedRequestFor(urlBuilder.branding())
+        .post(bodyBuilder.build())
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
+   * Builds the call for listing the brandings of the account.
+   */
+  Call buildListBrandingsCall() {
+    Request request = authorizedRequestFor(urlBuilder.brandings())
+        .get()
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
+   * Builds the call for retrieving a branding.
+   */
+  Call buildGetBrandingCall(GetBrandingParams params) {
+    validateGetBrandingParams(params);
+    Request request = authorizedRequestFor(urlBuilder.branding(params.getId()))
+        .get()
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
+   * Builds the call for updating a branding. The body is JSON, or multipart when a
+   * new logo is given. An empty colour is sent as it is in both, it removes the colour.
+   */
+  Call buildUpdateBrandingCall(UpdateBrandingParams params) {
+    validateUpdateBrandingParams(params);
+    RequestBody body;
+    if (params.getLogo() != null) {
+      MultipartBody.Builder bodyBuilder = new MultipartBody.Builder()
+          .setType(MultipartBody.FORM);
+      addBrandingFields(bodyBuilder, params.getName(), params.getPrimaryColor(),
+          params.getIsDefault(), params.getMetadata(), params.getLogo());
+      body = bodyBuilder.build();
+    } else {
+      UpdateBrandingJsonPayload payload = new UpdateBrandingJsonPayload(
+          params.getName(),
+          params.getPrimaryColor(),
+          params.getIsDefault(),
+          params.getMetadata()
+      );
+      body = RequestBody.create(PdfGateJson.gson().toJson(payload), JSON_MEDIA_TYPE);
+    }
+    Request request = authorizedRequestFor(urlBuilder.branding(params.getId()))
+        .patch(body)
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
+   * Builds the call for deleting a branding.
+   */
+  Call buildDeleteBrandingCall(DeleteBrandingParams params) {
+    validateDeleteBrandingParams(params);
+    Request request = authorizedRequestFor(urlBuilder.branding(params.getId()))
+        .delete()
         .build();
 
     OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
@@ -1184,6 +1286,112 @@ final class PdfGateCallBuilder {
     }
   }
 
+  /**
+   * Validates create branding request parameters.
+   */
+  private void validateCreateBrandingParams(CreateBrandingParams params) {
+    if (params == null) {
+      throw new IllegalArgumentException("params must be provided.");
+    }
+    if (Strings.isBlank(params.getName())) {
+      throw new IllegalArgumentException("name must be provided.");
+    }
+    if (params.getLogo() == null) {
+      throw new IllegalArgumentException("logo must be provided.");
+    }
+    validateBrandingLogo(params.getLogo());
+  }
+
+  /**
+   * Validates get branding request parameters.
+   */
+  private void validateGetBrandingParams(GetBrandingParams params) {
+    if (params == null) {
+      throw new IllegalArgumentException("params must be provided.");
+    }
+    if (Strings.isBlank(params.getId())) {
+      throw new IllegalArgumentException("id must be provided.");
+    }
+  }
+
+  /**
+   * Validates update branding request parameters.
+   */
+  private void validateUpdateBrandingParams(UpdateBrandingParams params) {
+    if (params == null) {
+      throw new IllegalArgumentException("params must be provided.");
+    }
+    if (Strings.isBlank(params.getId())) {
+      throw new IllegalArgumentException("id must be provided.");
+    }
+    if (params.getLogo() != null) {
+      validateBrandingLogo(params.getLogo());
+    }
+  }
+
+  /**
+   * Validates delete branding request parameters.
+   */
+  private void validateDeleteBrandingParams(DeleteBrandingParams params) {
+    if (params == null) {
+      throw new IllegalArgumentException("params must be provided.");
+    }
+    if (Strings.isBlank(params.getId())) {
+      throw new IllegalArgumentException("id must be provided.");
+    }
+  }
+
+  /**
+   * Validates the logo file of a branding request.
+   */
+  private void validateBrandingLogo(FileParam logo) {
+    if (Strings.isBlank(logo.getName())) {
+      throw new IllegalArgumentException("logo name must be provided.");
+    }
+    if (logo.getData() == null || logo.getData().length == 0) {
+      throw new IllegalArgumentException("logo data must be provided.");
+    }
+  }
+
+  /**
+   * Adds the fields of a branding request to a multipart body. Values that are not
+   * set are left out; an empty colour is sent as an empty value.
+   */
+  private void addBrandingFields(MultipartBody.Builder bodyBuilder, String name,
+                                 String primaryColor, Boolean isDefault, Object metadata,
+                                 FileParam logo) {
+    if (name != null) {
+      bodyBuilder.addFormDataPart("name", name);
+    }
+    if (primaryColor != null) {
+      bodyBuilder.addFormDataPart("primaryColor", primaryColor);
+    }
+    if (isDefault != null) {
+      bodyBuilder.addFormDataPart("isDefault", isDefault.toString());
+    }
+    if (metadata != null) {
+      String metadataValue = metadata instanceof String
+          ? (String) metadata
+          : PdfGateJson.gson().toJson(metadata);
+      bodyBuilder.addFormDataPart("metadata", metadataValue);
+    }
+    bodyBuilder.addFormDataPart(
+        "logo",
+        logo.getName(),
+        RequestBody.create(logo.getData(), resolveFileMediaType(logo))
+    );
+  }
+
+  /**
+   * Builds the create envelope body with an explicit {@code "brandingId": null},
+   * which the API reads as "use no branding". The default serializer leaves nulls out.
+   */
+  private String createEnvelopeJsonWithNoBranding(CreateEnvelopeParams params) {
+    JsonObject json = PdfGateJson.gson().toJsonTree(params).getAsJsonObject();
+    json.add("brandingId", JsonNull.INSTANCE);
+    return NULL_WRITING_GSON.toJson(json);
+  }
+
   private void addCommonFields(MultipartBody.Builder bodyBuilder, Long preSignedUrlExpiresIn,
                                Object metadata) {
     if (preSignedUrlExpiresIn != null) {
@@ -1228,6 +1436,21 @@ final class PdfGateCallBuilder {
 
     private UpdateRecipientJsonPayload(String name, Object metadata) {
       this.name = name;
+      this.metadata = metadata;
+    }
+  }
+
+  private static final class UpdateBrandingJsonPayload {
+    private final String name;
+    private final String primaryColor;
+    private final Boolean isDefault;
+    private final Object metadata;
+
+    private UpdateBrandingJsonPayload(String name, String primaryColor, Boolean isDefault,
+                                      Object metadata) {
+      this.name = name;
+      this.primaryColor = primaryColor;
+      this.isDefault = isDefault;
       this.metadata = metadata;
     }
   }

@@ -2145,4 +2145,743 @@ public class PdfGateTest {
           "sendSignedCopy should be parsed");
     }
   }
+
+  private String brandingJson(Object... extra) {
+    Map<String, Object> branding = mapOf(
+        "id", "brd_123",
+        "name", "Acme",
+        "isDefault", false,
+        "logoUrl", "https://api.pdfgate.com/branding/logo/abc.png",
+        "logoWidth", 240,
+        "logoHeight", 60,
+        "createdAt", "2026-12-24T10:00:00.000Z"
+    );
+    branding.putAll(mapOf(extra));
+    return PdfGateJson.gson().toJson(branding);
+  }
+
+  private MockResponse jsonResponse(int status, String body) {
+    return new MockResponse()
+        .setResponseCode(status)
+        .setHeader("Content-Type", "application/json")
+        .setBody(body);
+  }
+
+  private FileParam logoFile() {
+    return new FileParam("logo.png",
+        "logo-bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  @Test
+  public void createEnvelopeSendsBrandingRequestTextAndViewersAndParsesThemBack()
+      throws Exception {
+    String body = PdfGateJson.gson().toJson(mapOf(
+        "id", "env_123",
+        "status", "created",
+        "brandingId", "brd_123",
+        "requestSubject", "Please sign {{documentName}}",
+        "requestNote", "Hi {{recipientName}},\nplease sign.",
+        "viewers", java.util.Arrays.asList(
+            mapOf("email", "viewer@example.com", "name", "Vera Viewer"),
+            mapOf("email", "second@example.com", "name", "Sam Second",
+                "previewLink", "https://sign.pdfgate.com/preview/abc")
+        ),
+        "documents", java.util.Collections.singletonList(mapOf(
+            "sourceDocumentId", "doc_123",
+            "recipients", java.util.Collections.singletonList(mapOf(
+                "email", "anna@example.com",
+                "status", "pending",
+                "requestSubject", "For you only",
+                "requestNote", "A message for one recipient.",
+                "fields", java.util.Collections.emptyList()
+            )),
+            "status", "pending"
+        )),
+        "createdAt", "2024-02-13T15:56:12.607Z"
+    ));
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PDFGateEnvelope result = pdfGateClient.createEnvelope(CreateEnvelopeParams.builder()
+          .requesterName("John Doe")
+          .brandingId("brd_123")
+          .requestSubject("Please sign {{documentName}}")
+          .requestNote("Hi {{recipientName}},\nplease sign.")
+          .viewers(java.util.Collections.singletonList(EnvelopeViewer.builder()
+              .email("viewer@example.com")
+              .name("Vera Viewer")
+              .build()))
+          .documents(java.util.Collections.singletonList(EnvelopeDocument.builder()
+              .sourceDocumentId("doc_123")
+              .name("Agreement")
+              .recipients(java.util.Collections.singletonList(EnvelopeRecipient.builder()
+                  .email("anna@example.com")
+                  .name("Anna Smith")
+                  .requestSubject("For you only")
+                  .requestNote("A message for one recipient.")
+                  .build()))
+              .build()))
+          .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("POST", request.getMethod(), "method should be POST");
+      Assertions.assertEquals("/envelope", request.getPath(), "path should be /envelope");
+      JsonObject requestJson =
+          PdfGateJson.gson().fromJson(request.getBody().readUtf8(), JsonObject.class);
+      Assertions.assertEquals("brd_123", requestJson.get("brandingId").getAsString(),
+          "brandingId should be forwarded");
+      Assertions.assertFalse(requestJson.has("noBranding"),
+          "noBranding should never be part of the request");
+      Assertions.assertEquals("Please sign {{documentName}}",
+          requestJson.get("requestSubject").getAsString(), "requestSubject should be forwarded");
+      Assertions.assertEquals("Hi {{recipientName}},\nplease sign.",
+          requestJson.get("requestNote").getAsString(),
+          "requestNote should be forwarded with its line break");
+      Assertions.assertEquals(1, requestJson.getAsJsonArray("viewers").size(),
+          "viewers should be forwarded");
+      JsonObject requestViewer = requestJson.getAsJsonArray("viewers").get(0).getAsJsonObject();
+      Assertions.assertEquals(2, requestViewer.size(),
+          "a viewer should only carry its email and name");
+      Assertions.assertEquals("viewer@example.com", requestViewer.get("email").getAsString(),
+          "viewer email should be forwarded");
+      Assertions.assertEquals("Vera Viewer", requestViewer.get("name").getAsString(),
+          "viewer name should be forwarded");
+      JsonObject requestRecipient = requestJson.getAsJsonArray("documents")
+          .get(0)
+          .getAsJsonObject()
+          .getAsJsonArray("recipients")
+          .get(0)
+          .getAsJsonObject();
+      Assertions.assertEquals("For you only",
+          requestRecipient.get("requestSubject").getAsString(),
+          "recipient requestSubject should be forwarded");
+      Assertions.assertEquals("A message for one recipient.",
+          requestRecipient.get("requestNote").getAsString(),
+          "recipient requestNote should be forwarded");
+
+      Assertions.assertEquals(Optional.of("brd_123"), result.getBrandingId(),
+          "brandingId should be parsed");
+      Assertions.assertEquals(Optional.of("Please sign {{documentName}}"),
+          result.getRequestSubject(), "requestSubject should be parsed");
+      Assertions.assertEquals(Optional.of("Hi {{recipientName}},\nplease sign."),
+          result.getRequestNote(), "requestNote should be parsed");
+      Assertions.assertTrue(result.getViewers().isPresent(), "viewers should be parsed");
+      Assertions.assertEquals(2, result.getViewers().get().size(), "both viewers should be parsed");
+      EnvelopeViewerResponse firstViewer = result.getViewers().get().get(0);
+      Assertions.assertEquals("viewer@example.com", firstViewer.getEmail(),
+          "viewer email should be parsed");
+      Assertions.assertEquals("Vera Viewer", firstViewer.getName(),
+          "viewer name should be parsed");
+      Assertions.assertFalse(firstViewer.getPreviewLink().isPresent(),
+          "previewLink should be empty until a document is completed");
+      Assertions.assertEquals(Optional.of("https://sign.pdfgate.com/preview/abc"),
+          result.getViewers().get().get(1).getPreviewLink(), "previewLink should be parsed");
+      EnvelopeRecipientResponse recipient =
+          result.getDocuments().get(0).getRecipients().get(0);
+      Assertions.assertEquals(Optional.of("For you only"), recipient.getRequestSubject(),
+          "recipient requestSubject should be parsed");
+      Assertions.assertEquals(Optional.of("A message for one recipient."),
+          recipient.getRequestNote(), "recipient requestNote should be parsed");
+    }
+  }
+
+  @Test
+  public void createEnvelopeOmitsBrandingRequestTextAndViewersWhenUnset() throws Exception {
+    String body = PdfGateJson.gson().toJson(mapOf(
+        "id", "env_123",
+        "status", "created",
+        "documents", java.util.Collections.singletonList(mapOf(
+            "sourceDocumentId", "doc_123",
+            "recipients", java.util.Collections.singletonList(mapOf(
+                "email", "anna@example.com",
+                "status", "pending",
+                "fields", java.util.Collections.emptyList()
+            )),
+            "status", "pending"
+        )),
+        "createdAt", "2024-02-13T15:56:12.607Z"
+    ));
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PDFGateEnvelope result = pdfGateClient.createEnvelope(CreateEnvelopeParams.builder()
+          .requesterName("John Doe")
+          .documents(java.util.Collections.singletonList(EnvelopeDocument.builder()
+              .sourceDocumentId("doc_123")
+              .name("Agreement")
+              .recipients(java.util.Collections.singletonList(EnvelopeRecipient.builder()
+                  .email("anna@example.com")
+                  .name("Anna Smith")
+                  .build()))
+              .build()))
+          .build());
+
+      String requestBody = server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8();
+      JsonObject requestJson = PdfGateJson.gson().fromJson(requestBody, JsonObject.class);
+      Assertions.assertFalse(requestJson.has("brandingId"),
+          "unset brandingId should be omitted so the account default applies");
+      Assertions.assertFalse(requestJson.has("noBranding"),
+          "noBranding should never be part of the request");
+      Assertions.assertFalse(requestJson.has("requestSubject"),
+          "unset requestSubject should be omitted");
+      Assertions.assertFalse(requestJson.has("requestNote"),
+          "unset requestNote should be omitted");
+      Assertions.assertFalse(requestJson.has("viewers"), "unset viewers should be omitted");
+      Assertions.assertFalse(requestBody.contains("null"),
+          "the request should carry no null values");
+      JsonObject requestRecipient = requestJson.getAsJsonArray("documents")
+          .get(0)
+          .getAsJsonObject()
+          .getAsJsonArray("recipients")
+          .get(0)
+          .getAsJsonObject();
+      Assertions.assertFalse(requestRecipient.has("requestSubject"),
+          "unset recipient requestSubject should be omitted");
+      Assertions.assertFalse(requestRecipient.has("requestNote"),
+          "unset recipient requestNote should be omitted");
+
+      Assertions.assertFalse(result.getBrandingId().isPresent(),
+          "brandingId should be empty when absent");
+      Assertions.assertFalse(result.getRequestSubject().isPresent(),
+          "requestSubject should be empty when absent");
+      Assertions.assertFalse(result.getRequestNote().isPresent(),
+          "requestNote should be empty when absent");
+      Assertions.assertFalse(result.getViewers().isPresent(),
+          "viewers should be empty when absent");
+      EnvelopeRecipientResponse recipient =
+          result.getDocuments().get(0).getRecipients().get(0);
+      Assertions.assertFalse(recipient.getRequestSubject().isPresent(),
+          "recipient requestSubject should be empty when absent");
+      Assertions.assertFalse(recipient.getRequestNote().isPresent(),
+          "recipient requestNote should be empty when absent");
+    }
+  }
+
+  @Test
+  public void createEnvelopeSendsNullBrandingIdForNoBranding() throws Exception {
+    String body = PdfGateJson.gson().toJson(mapOf(
+        "id", "env_123",
+        "status", "created",
+        "documents", java.util.Collections.emptyList(),
+        "createdAt", "2024-02-13T15:56:12.607Z"
+    ));
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, body));
+      server.enqueue(jsonResponse(201, body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      java.util.List<EnvelopeDocument> documents =
+          java.util.Collections.singletonList(EnvelopeDocument.builder()
+              .sourceDocumentId("doc_123")
+              .name("Agreement")
+              .recipients(java.util.Collections.singletonList(EnvelopeRecipient.builder()
+                  .email("anna@example.com")
+                  .name("Anna Smith")
+                  .build()))
+              .build());
+      pdfGateClient.createEnvelope(CreateEnvelopeParams.builder()
+          .requesterName("John Doe")
+          .documents(documents)
+          .metadata(java.util.Collections.singletonMap("customerId", "cus_123"))
+          .noBranding(true)
+          .build());
+      pdfGateClient.createEnvelope(CreateEnvelopeParams.builder()
+          .requesterName("John Doe")
+          .documents(documents)
+          .brandingId("brd_123")
+          .noBranding(true)
+          .build());
+
+      String requestBody = server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8();
+      Assertions.assertTrue(requestBody.contains("\"brandingId\":null"),
+          "the request should carry an explicit null brandingId");
+      JsonObject requestJson = PdfGateJson.gson().fromJson(requestBody, JsonObject.class);
+      Assertions.assertTrue(requestJson.get("brandingId").isJsonNull(),
+          "brandingId should be a JSON null");
+      Assertions.assertFalse(requestJson.has("noBranding"),
+          "noBranding should never be part of the request");
+      Assertions.assertEquals(4, requestJson.size(),
+          "body should hold documents, requesterName, metadata and the null brandingId");
+      Assertions.assertEquals("John Doe", requestJson.get("requesterName").getAsString(),
+          "requesterName should be forwarded");
+      Assertions.assertEquals("cus_123",
+          requestJson.getAsJsonObject("metadata").get("customerId").getAsString(),
+          "metadata should be forwarded");
+      JsonObject requestRecipient = requestJson.getAsJsonArray("documents")
+          .get(0)
+          .getAsJsonObject()
+          .getAsJsonArray("recipients")
+          .get(0)
+          .getAsJsonObject();
+      Assertions.assertEquals(2, requestRecipient.size(),
+          "unset recipient values should still be omitted, not sent as null");
+
+      String secondBody = server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8();
+      JsonObject secondJson = PdfGateJson.gson().fromJson(secondBody, JsonObject.class);
+      Assertions.assertTrue(secondJson.get("brandingId").isJsonNull(),
+          "noBranding should win over a brandingId");
+    }
+  }
+
+  @Test
+  public void createBrandingSendsMultipartAndParsesResponse() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, brandingJson(
+          "isDefault", true,
+          "primaryColor", "#0055d4",
+          "metadata", mapOf("source", "test"),
+          "updatedAt", "2026-12-24T11:00:00.000Z")));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateBrandingResponse result = pdfGateClient.createBranding(CreateBrandingParams.builder()
+          .name("Acme")
+          .logo(logoFile())
+          .primaryColor("#0055d4")
+          .isDefault(true)
+          .metadata(mapOf("source", "test"))
+          .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("POST", request.getMethod(), "method should be POST");
+      Assertions.assertEquals("/branding", request.getPath(), "path should be /branding");
+      Assertions.assertEquals("Bearer test_mock_key", request.getHeader("Authorization"),
+          "the API key should be sent");
+      Assertions.assertTrue(request.getHeader("Content-Type").startsWith("multipart/form-data"),
+          "content type should be multipart");
+      String requestBody = request.getBody().readUtf8();
+      Assertions.assertTrue(requestBody.contains("name=\"logo\"; filename=\"logo.png\""),
+          "logo part should be present");
+      Assertions.assertTrue(requestBody.contains("Content-Type: image/png"),
+          "logo part should carry the image content type");
+      Assertions.assertTrue(requestBody.contains("logo-bytes"), "logo bytes should be sent");
+      Assertions.assertEquals("Acme", multipartValue(requestBody, "name"),
+          "name part should be present");
+      Assertions.assertEquals("#0055d4", multipartValue(requestBody, "primaryColor"),
+          "primaryColor part should be present");
+      Assertions.assertEquals("true", multipartValue(requestBody, "isDefault"),
+          "isDefault part should be sent as text");
+      Assertions.assertEquals("{\"source\":\"test\"}", multipartValue(requestBody, "metadata"),
+          "metadata part should be sent as JSON text");
+
+      Assertions.assertEquals("brd_123", result.getId(), "id should be parsed");
+      Assertions.assertEquals("Acme", result.getName(), "name should be parsed");
+      Assertions.assertTrue(result.isDefault(), "isDefault should be parsed");
+      Assertions.assertEquals("https://api.pdfgate.com/branding/logo/abc.png",
+          result.getLogoUrl(), "logoUrl should be parsed");
+      Assertions.assertEquals(240, result.getLogoWidth(), "logoWidth should be parsed");
+      Assertions.assertEquals(60, result.getLogoHeight(), "logoHeight should be parsed");
+      Assertions.assertEquals(Optional.of("#0055d4"), result.getPrimaryColor(),
+          "primaryColor should be parsed");
+      Assertions.assertEquals("test", result.getMetadata().get().get("source"),
+          "metadata should be parsed");
+      Assertions.assertEquals(Instant.parse("2026-12-24T10:00:00.000Z"), result.getCreatedAt(),
+          "createdAt should be parsed");
+      Assertions.assertEquals(Optional.of(Instant.parse("2026-12-24T11:00:00.000Z")),
+          result.getUpdatedAt(), "updatedAt should be parsed");
+    }
+  }
+
+  private String multipartValue(String multipartBody, String partName) {
+    java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
+        "name=\"" + partName + "\"\r\n(?:Content-Length: \\d+\r\n)?\r\n(.*?)\r\n--",
+        java.util.regex.Pattern.DOTALL).matcher(multipartBody);
+    return matcher.find() ? matcher.group(1) : null;
+  }
+
+  @Test
+  public void createBrandingOmitsUnsetPartsAndParsesAbsentValues() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, brandingJson()));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateBrandingResponse result = pdfGateClient.createBranding(CreateBrandingParams.builder()
+          .name("Acme")
+          .logo(new FileParam("logo.jpg", new byte[] {1, 2, 3}, "image/jpeg"))
+          .build());
+
+      String requestBody = server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8();
+      Assertions.assertTrue(requestBody.contains("name=\"logo\"; filename=\"logo.jpg\""),
+          "logo part should be present");
+      Assertions.assertTrue(requestBody.contains("Content-Type: image/jpeg"),
+          "an explicit logo content type should be used");
+      Assertions.assertEquals("Acme", multipartValue(requestBody, "name"),
+          "name part should be present");
+      Assertions.assertFalse(requestBody.contains("name=\"primaryColor\""),
+          "unset primaryColor should be omitted");
+      Assertions.assertFalse(requestBody.contains("name=\"isDefault\""),
+          "unset isDefault should be omitted");
+      Assertions.assertFalse(requestBody.contains("name=\"metadata\""),
+          "unset metadata should be omitted");
+
+      Assertions.assertFalse(result.isDefault(), "isDefault should be parsed");
+      Assertions.assertFalse(result.getPrimaryColor().isPresent(),
+          "primaryColor should be empty when absent");
+      Assertions.assertFalse(result.getMetadata().isPresent(),
+          "metadata should be empty when absent");
+      Assertions.assertFalse(result.getUpdatedAt().isPresent(),
+          "updatedAt should be empty when absent");
+    }
+  }
+
+  @Test
+  public void createBrandingRequiresNameAndLogo() {
+    PdfGate pdfGateClient = buildClient("http://localhost");
+
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.createBrandingCall(null), "missing params should be rejected");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.createBrandingCall(CreateBrandingParams.builder()
+            .logo(logoFile())
+            .build()),
+        "a missing name should be rejected");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.createBrandingCall(CreateBrandingParams.builder()
+            .name("Acme")
+            .build()),
+        "a missing logo should be rejected");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.createBrandingCall(CreateBrandingParams.builder()
+            .name("Acme")
+            .logo(new FileParam("logo.png", new byte[0]))
+            .build()),
+        "an empty logo should be rejected");
+  }
+
+  @Test
+  public void listBrandingsSendsGetRequestAndParsesWrapper() throws Exception {
+    String body = "{\"brandings\":[" + brandingJson("id", "brd_new", "isDefault", true) + ","
+        + brandingJson("id", "brd_old") + "]}";
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateBrandingListResponse result = pdfGateClient.listBrandings();
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("GET", request.getMethod(), "method should be GET");
+      Assertions.assertEquals("/brandings", request.getPath(), "path should be /brandings");
+      Assertions.assertEquals("Bearer test_mock_key", request.getHeader("Authorization"),
+          "the API key should be sent");
+      Assertions.assertEquals(2, result.getBrandings().size(), "both brandings should be parsed");
+      Assertions.assertEquals("brd_new", result.getBrandings().get(0).getId(),
+          "the order of the response should be kept");
+      Assertions.assertTrue(result.getBrandings().get(0).isDefault(),
+          "isDefault should be parsed");
+      Assertions.assertEquals("brd_old", result.getBrandings().get(1).getId(),
+          "the order of the response should be kept");
+    }
+  }
+
+  @Test
+  public void getBrandingSendsGetRequestAndParsesResponse() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, brandingJson()));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateBrandingResponse result = pdfGateClient.getBranding(
+          GetBrandingParams.builder().id("brd_123").build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("GET", request.getMethod(), "method should be GET");
+      Assertions.assertEquals("/branding/brd_123", request.getPath(),
+          "path should target the branding");
+      Assertions.assertEquals("brd_123", result.getId(), "id should be parsed");
+      Assertions.assertEquals(240, result.getLogoWidth(), "logoWidth should be parsed");
+    }
+  }
+
+  @Test
+  public void updateBrandingSendsOnlyTheSetValuesAsJson() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, brandingJson("name", "Renamed")));
+      server.enqueue(jsonResponse(200, brandingJson("name", "Renamed")));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateBrandingResponse result = pdfGateClient.updateBranding(
+          UpdateBrandingParams.builder()
+              .id("brd_123")
+              .name("Renamed")
+              .build());
+      pdfGateClient.updateBranding(UpdateBrandingParams.builder()
+          .id("brd_123")
+          .primaryColor("#1a1a1a")
+          .isDefault(false)
+          .metadata(mapOf("team", "sales"))
+          .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("PATCH", request.getMethod(), "method should be PATCH");
+      Assertions.assertEquals("/branding/brd_123", request.getPath(),
+          "path should target the branding");
+      Assertions.assertTrue(request.getHeader("Content-Type").startsWith("application/json"),
+          "content type should be JSON when no logo is given");
+      Assertions.assertEquals("{\"name\":\"Renamed\"}", request.getBody().readUtf8(),
+          "body should only contain the name");
+      Assertions.assertEquals("Renamed", result.getName(), "name should be parsed");
+
+      JsonObject secondJson = PdfGateJson.gson().fromJson(
+          server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8(), JsonObject.class);
+      Assertions.assertEquals(3, secondJson.size(), "body should only contain the set values");
+      Assertions.assertEquals("#1a1a1a", secondJson.get("primaryColor").getAsString(),
+          "primaryColor should be forwarded");
+      Assertions.assertFalse(secondJson.get("isDefault").getAsBoolean(),
+          "a false isDefault should be forwarded");
+      Assertions.assertEquals("sales",
+          secondJson.getAsJsonObject("metadata").get("team").getAsString(),
+          "metadata should be forwarded");
+    }
+  }
+
+  @Test
+  public void updateBrandingSendsAnEmptyColourToRemoveIt() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, brandingJson()));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateBrandingResponse result = pdfGateClient.updateBranding(
+          UpdateBrandingParams.builder()
+              .id("brd_123")
+              .primaryColor("")
+              .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("{\"primaryColor\":\"\"}", request.getBody().readUtf8(),
+          "an empty colour should be sent as an empty string");
+      Assertions.assertFalse(result.getPrimaryColor().isPresent(),
+          "primaryColor should be empty after it was removed");
+    }
+  }
+
+  @Test
+  public void updateBrandingSendsMultipartWhenALogoIsGiven() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, brandingJson("logoWidth", 120, "logoHeight", 120)));
+      server.enqueue(jsonResponse(200, brandingJson()));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateBrandingResponse result = pdfGateClient.updateBranding(
+          UpdateBrandingParams.builder()
+              .id("brd_123")
+              .logo(logoFile())
+              .primaryColor("")
+              .isDefault(false)
+              .metadata(mapOf("team", "sales"))
+              .build());
+      pdfGateClient.updateBranding(UpdateBrandingParams.builder()
+          .id("brd_123")
+          .logo(logoFile())
+          .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("PATCH", request.getMethod(), "method should be PATCH");
+      Assertions.assertEquals("/branding/brd_123", request.getPath(),
+          "path should target the branding");
+      Assertions.assertTrue(request.getHeader("Content-Type").startsWith("multipart/form-data"),
+          "content type should be multipart when a logo is given");
+      String requestBody = request.getBody().readUtf8();
+      Assertions.assertTrue(requestBody.contains("name=\"logo\"; filename=\"logo.png\""),
+          "logo part should be present");
+      Assertions.assertEquals("", multipartValue(requestBody, "primaryColor"),
+          "an empty colour should be sent as an empty part");
+      Assertions.assertEquals("false", multipartValue(requestBody, "isDefault"),
+          "isDefault part should be sent as text");
+      Assertions.assertEquals("{\"team\":\"sales\"}", multipartValue(requestBody, "metadata"),
+          "metadata part should be sent as JSON text");
+      Assertions.assertFalse(requestBody.contains("name=\"name\""),
+          "unset name should be omitted");
+      Assertions.assertEquals(120, result.getLogoWidth(), "logoWidth should be parsed");
+
+      String secondBody = server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8();
+      Assertions.assertTrue(secondBody.contains("name=\"logo\"; filename=\"logo.png\""),
+          "logo part should be present");
+      Assertions.assertFalse(secondBody.contains("name=\"primaryColor\""),
+          "unset primaryColor should be omitted so the colour stays");
+      Assertions.assertFalse(secondBody.contains("name=\"isDefault\""),
+          "unset isDefault should be omitted");
+      Assertions.assertFalse(secondBody.contains("name=\"metadata\""),
+          "unset metadata should be omitted");
+    }
+  }
+
+  @Test
+  public void deleteBrandingSendsDeleteRequestWithoutBody() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(new MockResponse().setResponseCode(204));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      pdfGateClient.deleteBranding(DeleteBrandingParams.builder().id("brd_123").build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("DELETE", request.getMethod(), "method should be DELETE");
+      Assertions.assertEquals("/branding/brd_123", request.getPath(),
+          "path should target the branding");
+      Assertions.assertEquals(0, request.getBodySize(), "delete should send no body");
+    }
+  }
+
+  @Test
+  public void brandingMethodsRequireAnId() {
+    PdfGate pdfGateClient = buildClient("http://localhost");
+
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.getBrandingCall(GetBrandingParams.builder().build()),
+        "a missing id should be rejected on get");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.updateBrandingCall(UpdateBrandingParams.builder().name("Acme").build()),
+        "a missing id should be rejected on update");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.updateBrandingCall(UpdateBrandingParams.builder()
+            .id("brd_123")
+            .logo(new FileParam("logo.png", new byte[0]))
+            .build()),
+        "an empty logo should be rejected on update");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.deleteBrandingCall(DeleteBrandingParams.builder().build()),
+        "a missing id should be rejected on delete");
+  }
+
+  @Test
+  public void brandingAsyncMethodsReturnParsedResponses() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, brandingJson()));
+      server.enqueue(jsonResponse(200, "{\"brandings\":[" + brandingJson() + "]}"));
+      server.enqueue(jsonResponse(200, brandingJson()));
+      server.enqueue(jsonResponse(200, brandingJson("name", "Renamed")));
+      server.enqueue(new MockResponse().setResponseCode(204));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateBrandingResponse created = pdfGateClient.createBrandingAsync(
+          CreateBrandingParams.builder().name("Acme").logo(logoFile()).build())
+          .get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("brd_123", created.getId(), "created branding should be parsed");
+      Assertions.assertEquals("POST /branding", methodAndPath(server),
+          "create should post to /branding");
+
+      PdfGateBrandingListResponse listed =
+          pdfGateClient.listBrandingsAsync().get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals(1, listed.getBrandings().size(), "the list should be parsed");
+      Assertions.assertEquals("GET /brandings", methodAndPath(server),
+          "list should get /brandings");
+
+      PdfGateBrandingResponse fetched = pdfGateClient.getBrandingAsync(
+          GetBrandingParams.builder().id("brd_123").build()).get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("brd_123", fetched.getId(), "fetched branding should be parsed");
+      Assertions.assertEquals("GET /branding/brd_123", methodAndPath(server),
+          "get should target the branding");
+
+      PdfGateBrandingResponse updated = pdfGateClient.updateBrandingAsync(
+          UpdateBrandingParams.builder().id("brd_123").name("Renamed").build())
+          .get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("Renamed", updated.getName(), "updated branding should be parsed");
+      Assertions.assertEquals("PATCH /branding/brd_123", methodAndPath(server),
+          "update should patch the branding");
+
+      pdfGateClient.deleteBrandingAsync(DeleteBrandingParams.builder().id("brd_123").build())
+          .get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("DELETE /branding/brd_123", methodAndPath(server),
+          "delete should target the branding");
+    }
+  }
+
+  private String methodAndPath(MockWebServer server) throws InterruptedException {
+    okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+    return request.getMethod() + " " + request.getPath();
+  }
+
+  @Test
+  public void brandingCallsCanBeEnqueuedWithCallbacks() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, brandingJson()));
+      server.enqueue(jsonResponse(200, "{\"brandings\":[" + brandingJson() + "]}"));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      CountDownLatch latch = new CountDownLatch(2);
+      AtomicReference<PdfGateBrandingResponse> branding = new AtomicReference<>();
+      AtomicReference<PdfGateBrandingListResponse> brandingList = new AtomicReference<>();
+      AtomicReference<Throwable> failure = new AtomicReference<>();
+
+      pdfGateClient.enqueue(
+          pdfGateClient.getBrandingCall(GetBrandingParams.builder().id("brd_123").build()),
+          new PdfGateCallback<PdfGateBrandingResponse>() {
+            @Override
+            public void onSuccess(okhttp3.Call call, PdfGateBrandingResponse value) {
+              branding.set(value);
+              latch.countDown();
+            }
+
+            @Override
+            public void onFailure(okhttp3.Call call, Throwable t) {
+              failure.set(t);
+              latch.countDown();
+            }
+          });
+      Assertions.assertEquals("GET /branding/brd_123", methodAndPath(server),
+          "the first call should get the branding");
+      pdfGateClient.enqueue(pdfGateClient.listBrandingsCall(),
+          new PdfGateCallback<PdfGateBrandingListResponse>() {
+            @Override
+            public void onSuccess(okhttp3.Call call, PdfGateBrandingListResponse value) {
+              brandingList.set(value);
+              latch.countDown();
+            }
+
+            @Override
+            public void onFailure(okhttp3.Call call, Throwable t) {
+              failure.set(t);
+              latch.countDown();
+            }
+          });
+
+      Assertions.assertTrue(latch.await(2, TimeUnit.SECONDS), "both callbacks should be called");
+      Assertions.assertNull(failure.get(), "no call should fail");
+      Assertions.assertEquals("brd_123", branding.get().getId(), "branding should be parsed");
+      Assertions.assertEquals(1, brandingList.get().getBrandings().size(),
+          "branding list should be parsed");
+    }
+  }
+
+  @Test
+  public void brandingErrorsSurfaceAsPdfGateException() throws Exception {
+    String body = PdfGateJson.gson().toJson(mapOf(
+        "statusCode", 400,
+        "error", "Bad Request",
+        "message", "primaryColor is too light for white text"
+    ));
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(400, body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateException error = Assertions.assertThrows(PdfGateException.class, () ->
+          pdfGateClient.createBranding(CreateBrandingParams.builder()
+              .name("Acme")
+              .logo(logoFile())
+              .primaryColor("#ffffff")
+              .build()),
+          "a refused branding should throw");
+      Assertions.assertEquals(400, error.getStatusCode(), "status code should be exposed");
+      Assertions.assertTrue(error.getResponseBody().contains("too light"),
+          "the API message should be exposed");
+    }
+  }
 }

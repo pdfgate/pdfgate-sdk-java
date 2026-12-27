@@ -88,6 +88,18 @@ final class UrlBuilder {
     return baseUrl + "/envelope/" + id + "/change-recipient";
   }
 
+  String branding() {
+    return baseUrl + "/branding";
+  }
+
+  String branding(String id) {
+    return baseUrl + "/branding/" + id;
+  }
+
+  String brandings() {
+    return baseUrl + "/brandings";
+  }
+
   String recipient() {
     return baseUrl + "/recipient";
   }

@@ -565,6 +565,192 @@ public final class PdfGate {
   }
 
   /**
+   * Creates a branding and returns the branding metadata response.
+   *
+   * <p>A branding is a logo and an optional colour. An envelope with a branding shows
+   * them in its signing emails, on its signing page and in its audit log, in place of
+   * the PDFGate logo and colours. The logo is a PNG or JPG of up to 200 KB, with a
+   * width and a height of up to 2000 pixels each.
+   *
+   * @param params parameters for the create branding request.
+   * @return the created branding metadata.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PdfGateBrandingResponse createBranding(CreateBrandingParams params)
+      throws IOException {
+    return PdfGateCallExecutor.execute(createBrandingCall(params));
+  }
+
+  /**
+   * Creates a branding asynchronously and returns the branding metadata response.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the create branding request.
+   * @return a future that completes with the created branding metadata.
+   */
+  public CompletableFuture<PdfGateBrandingResponse> createBrandingAsync(
+      CreateBrandingParams params) {
+    return enqueuer.enqueueAsFuture(createBrandingCall(params));
+  }
+
+  /**
+   * Builds a call that expects a branding JSON response.
+   *
+   * @param params parameters for the create branding request.
+   * @return a call that yields a {@link PdfGateBrandingResponse} response.
+   */
+  public CallBranding createBrandingCall(CreateBrandingParams params) {
+    return new PdfGateBrandingCall(callBuilder.buildCreateBrandingCall(params));
+  }
+
+  /**
+   * Lists the brandings of the account and returns the branding list response.
+   *
+   * <p>The brandings are returned newest first.
+   *
+   * @return the branding list response.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PdfGateBrandingListResponse listBrandings()
+      throws IOException {
+    return PdfGateCallExecutor.execute(listBrandingsCall());
+  }
+
+  /**
+   * Lists the brandings of the account asynchronously and returns the branding list
+   * response.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @return a future that completes with the branding list response.
+   */
+  public CompletableFuture<PdfGateBrandingListResponse> listBrandingsAsync() {
+    return enqueuer.enqueueAsFuture(listBrandingsCall());
+  }
+
+  /**
+   * Builds a call that expects a branding list JSON response.
+   *
+   * @return a call that yields a {@link PdfGateBrandingListResponse} response.
+   */
+  public CallBrandingList listBrandingsCall() {
+    return new PdfGateBrandingListCall(callBuilder.buildListBrandingsCall());
+  }
+
+  /**
+   * Retrieves a branding and returns the branding metadata response.
+   *
+   * @param params parameters for the get branding request.
+   * @return the branding metadata.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PdfGateBrandingResponse getBranding(GetBrandingParams params)
+      throws IOException {
+    return PdfGateCallExecutor.execute(getBrandingCall(params));
+  }
+
+  /**
+   * Retrieves a branding asynchronously and returns the branding metadata response.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the get branding request.
+   * @return a future that completes with the branding metadata.
+   */
+  public CompletableFuture<PdfGateBrandingResponse> getBrandingAsync(GetBrandingParams params) {
+    return enqueuer.enqueueAsFuture(getBrandingCall(params));
+  }
+
+  /**
+   * Builds a call that expects a branding JSON response.
+   *
+   * @param params parameters for the get branding request.
+   * @return a call that yields a {@link PdfGateBrandingResponse} response.
+   */
+  public CallBranding getBrandingCall(GetBrandingParams params) {
+    return new PdfGateBrandingCall(callBuilder.buildGetBrandingCall(params));
+  }
+
+  /**
+   * Updates a branding and returns the updated branding metadata response.
+   *
+   * <p>Only the values that are set change. An empty string as the colour removes the
+   * colour. The request is sent as JSON, or as multipart when a new logo is set. A
+   * change to a branding applies to every envelope that uses it, including envelopes
+   * that were already sent. The address of a replaced logo keeps working. The ending
+   * of {@code logoUrl} follows the file type, so it changes when a PNG is replaced
+   * with a JPG. The new image can take up to 10 minutes to appear.
+   *
+   * @param params parameters for the update branding request.
+   * @return the updated branding metadata.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PdfGateBrandingResponse updateBranding(UpdateBrandingParams params)
+      throws IOException {
+    return PdfGateCallExecutor.execute(updateBrandingCall(params));
+  }
+
+  /**
+   * Updates a branding asynchronously and returns the updated branding metadata
+   * response.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the update branding request.
+   * @return a future that completes with the updated branding metadata.
+   */
+  public CompletableFuture<PdfGateBrandingResponse> updateBrandingAsync(
+      UpdateBrandingParams params) {
+    return enqueuer.enqueueAsFuture(updateBrandingCall(params));
+  }
+
+  /**
+   * Builds a call that expects a branding JSON response.
+   *
+   * @param params parameters for the update branding request.
+   * @return a call that yields a {@link PdfGateBrandingResponse} response.
+   */
+  public CallBranding updateBrandingCall(UpdateBrandingParams params) {
+    return new PdfGateBrandingCall(callBuilder.buildUpdateBrandingCall(params));
+  }
+
+  /**
+   * Deletes a branding.
+   *
+   * <p>Envelopes that use the branding show the PDFGate logo and colours again.
+   *
+   * @param params parameters for the delete branding request.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public void deleteBranding(DeleteBrandingParams params)
+      throws IOException {
+    PdfGateCallExecutor.execute(deleteBrandingCall(params));
+  }
+
+  /**
+   * Deletes a branding asynchronously.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the delete branding request.
+   * @return a future that completes when the branding has been deleted.
+   */
+  public CompletableFuture<Void> deleteBrandingAsync(DeleteBrandingParams params) {
+    return enqueuer.enqueueAsFuture(deleteBrandingCall(params));
+  }
+
+  /**
+   * Builds a call that expects an empty (no content) response.
+   *
+   * @param params parameters for the delete branding request.
+   * @return a call that yields no content.
+   */
+  public CallVoid deleteBrandingCall(DeleteBrandingParams params) {
+    return new PdfGateVoidCall(callBuilder.buildDeleteBrandingCall(params));
+  }
+
+  /**
    * Creates a stored recipient and returns the recipient metadata response.
    *
    * <p>The email is stored lowercased and cannot be changed after creation. Emails
@@ -1247,6 +1433,27 @@ public final class PdfGate {
    */
   public void enqueue(CallRecipientList call,
                       PdfGateCallback<PdfGateRecipientListResponse> callback) {
+    enqueuer.enqueue(call, callback);
+  }
+
+  /**
+   * Enqueues a JSON response call and maps the response to {@link PdfGateBrandingResponse}.
+   *
+   * @param call     the call to enqueue.
+   * @param callback the callback for the response.
+   */
+  public void enqueue(CallBranding call, PdfGateCallback<PdfGateBrandingResponse> callback) {
+    enqueuer.enqueue(call, callback);
+  }
+
+  /**
+   * Enqueues a JSON response call and maps the response to {@link PdfGateBrandingListResponse}.
+   *
+   * @param call     the call to enqueue.
+   * @param callback the callback for the response.
+   */
+  public void enqueue(CallBrandingList call,
+                      PdfGateCallback<PdfGateBrandingListResponse> callback) {
     enqueuer.enqueue(call, callback);
   }
 

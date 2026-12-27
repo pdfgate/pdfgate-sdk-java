@@ -91,6 +91,26 @@ final class PdfGateCallExecutor {
     }
   }
 
+  static PdfGateBrandingResponse execute(CallBranding call) throws PdfGateException {
+    try (Response response = call.execute()) {
+      return PdfGateResponseParser.parseBranding(response);
+    } catch (PdfGateException e) {
+      throw e;
+    } catch (IOException e) {
+      throw PdfGateException.fromException(e);
+    }
+  }
+
+  static PdfGateBrandingListResponse execute(CallBrandingList call) throws PdfGateException {
+    try (Response response = call.execute()) {
+      return PdfGateResponseParser.parseBrandingList(response);
+    } catch (PdfGateException e) {
+      throw e;
+    } catch (IOException e) {
+      throw PdfGateException.fromException(e);
+    }
+  }
+
   static void execute(CallVoid call) throws PdfGateException {
     try (Response response = call.execute()) {
       PdfGateResponseParser.ensureSuccess(response);

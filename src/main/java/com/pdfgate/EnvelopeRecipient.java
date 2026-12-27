@@ -17,6 +17,8 @@ public final class EnvelopeRecipient {
   private final Integer signingOrder;
   private final Boolean autoSign;
   private final Boolean sendSignedCopy;
+  private final String requestSubject;
+  private final String requestNote;
 
   /**
    * Initializes envelope recipient parameters from the builder.
@@ -34,6 +36,8 @@ public final class EnvelopeRecipient {
     this.signingOrder = builder.signingOrder;
     this.autoSign = builder.autoSign;
     this.sendSignedCopy = builder.sendSignedCopy;
+    this.requestSubject = builder.requestSubject;
+    this.requestNote = builder.requestNote;
   }
 
   /**
@@ -138,6 +142,26 @@ public final class EnvelopeRecipient {
   }
 
   /**
+   * Returns the subject of the signature request email for this recipient only, if
+   * present.
+   *
+   * @return the subject of the signature request email for this recipient, if present.
+   */
+  public String getRequestSubject() {
+    return requestSubject;
+  }
+
+  /**
+   * Returns the message of the signature request email for this recipient only, if
+   * present.
+   *
+   * @return the message of the signature request email for this recipient, if present.
+   */
+  public String getRequestNote() {
+    return requestNote;
+  }
+
+  /**
    * Builder for {@link EnvelopeRecipient}.
    */
   public static final class Builder {
@@ -151,6 +175,8 @@ public final class EnvelopeRecipient {
     private Integer signingOrder;
     private Boolean autoSign;
     private Boolean sendSignedCopy;
+    private String requestSubject;
+    private String requestNote;
 
     private Builder() {
     }
@@ -284,6 +310,32 @@ public final class EnvelopeRecipient {
      */
     public Builder sendSignedCopy(Boolean sendSignedCopy) {
       this.sendSignedCopy = sendSignedCopy;
+      return this;
+    }
+
+    /**
+     * Sets the subject of the signature request email for this recipient only. It
+     * overrides the envelope's {@code requestSubject} and the default subject. One
+     * line of up to 200 characters, with the same placeholders as on the envelope.
+     *
+     * @param requestSubject subject of the signature request email for this recipient.
+     * @return this builder.
+     */
+    public Builder requestSubject(String requestSubject) {
+      this.requestSubject = requestSubject;
+      return this;
+    }
+
+    /**
+     * Sets the message of the signature request email for this recipient only. It
+     * overrides the envelope's {@code requestNote} and the default text. Plain text
+     * of up to 2,000 characters, with the same placeholders as on the envelope.
+     *
+     * @param requestNote message of the signature request email for this recipient.
+     * @return this builder.
+     */
+    public Builder requestNote(String requestNote) {
+      this.requestNote = requestNote;
       return this;
     }
 

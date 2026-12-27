@@ -20,6 +20,10 @@ public final class PDFGateEnvelope {
   private Instant voidedAt;
   private String voidReason;
   private Map<String, Object> metadata;
+  private String brandingId;
+  private String requestSubject;
+  private String requestNote;
+  private List<EnvelopeViewerResponse> viewers;
 
   /**
    * Creates an empty envelope instance for JSON deserialization.
@@ -117,6 +121,44 @@ public final class PDFGateEnvelope {
     return Optional.ofNullable(metadata);
   }
 
+  /**
+   * Returns the id of the branding of the envelope, if present.
+   *
+   * @return the id of the branding of the envelope, if present.
+   */
+  public Optional<String> getBrandingId() {
+    return Optional.ofNullable(brandingId);
+  }
+
+  /**
+   * Returns the subject of the signature request email set on the envelope, if
+   * present.
+   *
+   * @return the subject of the signature request email, if present.
+   */
+  public Optional<String> getRequestSubject() {
+    return Optional.ofNullable(requestSubject);
+  }
+
+  /**
+   * Returns the message of the signature request email set on the envelope, if
+   * present.
+   *
+   * @return the message of the signature request email, if present.
+   */
+  public Optional<String> getRequestNote() {
+    return Optional.ofNullable(requestNote);
+  }
+
+  /**
+   * Returns the viewers of the envelope, if present.
+   *
+   * @return the viewers of the envelope, if present.
+   */
+  public Optional<List<EnvelopeViewerResponse>> getViewers() {
+    return Optional.ofNullable(viewers);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -135,12 +177,16 @@ public final class PDFGateEnvelope {
         && Objects.equals(expiredAt, that.expiredAt)
         && Objects.equals(voidedAt, that.voidedAt)
         && Objects.equals(voidReason, that.voidReason)
-        && Objects.equals(metadata, that.metadata);
+        && Objects.equals(metadata, that.metadata)
+        && Objects.equals(brandingId, that.brandingId)
+        && Objects.equals(requestSubject, that.requestSubject)
+        && Objects.equals(requestNote, that.requestNote)
+        && Objects.equals(viewers, that.viewers);
   }
 
   @Override
   public int hashCode() {
     return Objects.hash(id, status, documents, createdAt, expiresAt, completedAt, expiredAt,
-        voidedAt, voidReason, metadata);
+        voidedAt, voidReason, metadata, brandingId, requestSubject, requestNote, viewers);
   }
 }

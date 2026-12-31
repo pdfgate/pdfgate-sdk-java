@@ -100,6 +100,22 @@ final class UrlBuilder {
     return baseUrl + "/brandings";
   }
 
+  String signingTemplate() {
+    return baseUrl + "/signing-template";
+  }
+
+  String signingTemplate(String id) {
+    return baseUrl + "/signing-template/" + id;
+  }
+
+  String signingTemplates() {
+    return baseUrl + "/signing-templates";
+  }
+
+  String signingTemplateEnvelope(String id) {
+    return baseUrl + "/signing-template/" + id + "/envelope";
+  }
+
   String recipient() {
     return baseUrl + "/recipient";
   }

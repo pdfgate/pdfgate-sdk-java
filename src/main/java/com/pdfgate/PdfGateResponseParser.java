@@ -41,6 +41,15 @@ final class PdfGateResponseParser {
     return parseJson(response, PdfGateBrandingListResponse.class);
   }
 
+  static PdfGateSigningTemplate parseSigningTemplate(Response response) throws IOException {
+    return parseJson(response, PdfGateSigningTemplate.class);
+  }
+
+  static PdfGateSigningTemplateListResponse parseSigningTemplateList(Response response)
+      throws IOException {
+    return parseJson(response, PdfGateSigningTemplateListResponse.class);
+  }
+
   /**
    * Parses a JSON response into a {@link JsonObject}.
    */

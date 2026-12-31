@@ -751,6 +751,298 @@ public final class PdfGate {
   }
 
   /**
+   * Creates a signing template from stored documents with fillable fields and returns
+   * the signing template metadata response.
+   *
+   * <p>A signing template holds one or more documents with their fields and roles, and
+   * is sent for signing more than once. The template gets its own copy of each source
+   * document, so a later change or deletion of a source document does not change the
+   * template. The roles of a template document come from the {@code role} of its
+   * fields. A document whose fields have no role gets one role named
+   * {@code Recipient 1}.
+   *
+   * @param params parameters for the create signing template request.
+   * @return the created signing template metadata.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PdfGateSigningTemplate createSigningTemplate(CreateSigningTemplateParams params)
+      throws IOException {
+    return PdfGateCallExecutor.execute(createSigningTemplateCall(params));
+  }
+
+  /**
+   * Creates a signing template asynchronously and returns the signing template
+   * metadata response.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the create signing template request.
+   * @return a future that completes with the created signing template metadata.
+   */
+  public CompletableFuture<PdfGateSigningTemplate> createSigningTemplateAsync(
+      CreateSigningTemplateParams params) {
+    return enqueuer.enqueueAsFuture(createSigningTemplateCall(params));
+  }
+
+  /**
+   * Builds a call that expects a signing template JSON response.
+   *
+   * @param params parameters for the create signing template request.
+   * @return a call that yields a {@link PdfGateSigningTemplate} response.
+   */
+  public CallSigningTemplate createSigningTemplateCall(CreateSigningTemplateParams params) {
+    return new PdfGateSigningTemplateCall(callBuilder.buildCreateSigningTemplateCall(params));
+  }
+
+  /**
+   * Lists the signing templates of the account and returns the first page of the
+   * signing template list response.
+   *
+   * <p>The signing templates are returned newest first. Signing templates built in
+   * the dashboard are returned too.
+   *
+   * @return the signing template list response.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PdfGateSigningTemplateListResponse listSigningTemplates()
+      throws IOException {
+    return PdfGateCallExecutor.execute(listSigningTemplatesCall());
+  }
+
+  /**
+   * Lists the signing templates of the account and returns the signing template list
+   * response for the given page and limit.
+   *
+   * <p>The signing templates are returned newest first. Signing templates built in
+   * the dashboard are returned too. The page starts from 1 and defaults to 1. The
+   * limit is from 1 to 100 and defaults to 20.
+   *
+   * @param params parameters for the list signing templates request.
+   * @return the signing template list response.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PdfGateSigningTemplateListResponse listSigningTemplates(
+      ListSigningTemplatesParams params) throws IOException {
+    return PdfGateCallExecutor.execute(listSigningTemplatesCall(params));
+  }
+
+  /**
+   * Lists the signing templates of the account asynchronously and returns the first
+   * page of the signing template list response.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @return a future that completes with the signing template list response.
+   */
+  public CompletableFuture<PdfGateSigningTemplateListResponse> listSigningTemplatesAsync() {
+    return enqueuer.enqueueAsFuture(listSigningTemplatesCall());
+  }
+
+  /**
+   * Lists the signing templates of the account asynchronously and returns the signing
+   * template list response for the given page and limit.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the list signing templates request.
+   * @return a future that completes with the signing template list response.
+   */
+  public CompletableFuture<PdfGateSigningTemplateListResponse> listSigningTemplatesAsync(
+      ListSigningTemplatesParams params) {
+    return enqueuer.enqueueAsFuture(listSigningTemplatesCall(params));
+  }
+
+  /**
+   * Builds a call that expects a signing template list JSON response.
+   *
+   * @return a call that yields a {@link PdfGateSigningTemplateListResponse} response.
+   */
+  public CallSigningTemplateList listSigningTemplatesCall() {
+    return new PdfGateSigningTemplateListCall(callBuilder.buildListSigningTemplatesCall(null));
+  }
+
+  /**
+   * Builds a call that expects a signing template list JSON response.
+   *
+   * @param params parameters for the list signing templates request.
+   * @return a call that yields a {@link PdfGateSigningTemplateListResponse} response.
+   */
+  public CallSigningTemplateList listSigningTemplatesCall(ListSigningTemplatesParams params) {
+    return new PdfGateSigningTemplateListCall(
+        callBuilder.buildListSigningTemplatesCall(params));
+  }
+
+  /**
+   * Retrieves a signing template and returns the signing template metadata response,
+   * with its documents, the roles of each document and the fields of each role.
+   *
+   * @param params parameters for the get signing template request.
+   * @return the signing template metadata.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PdfGateSigningTemplate getSigningTemplate(GetSigningTemplateParams params)
+      throws IOException {
+    return PdfGateCallExecutor.execute(getSigningTemplateCall(params));
+  }
+
+  /**
+   * Retrieves a signing template asynchronously and returns the signing template
+   * metadata response.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the get signing template request.
+   * @return a future that completes with the signing template metadata.
+   */
+  public CompletableFuture<PdfGateSigningTemplate> getSigningTemplateAsync(
+      GetSigningTemplateParams params) {
+    return enqueuer.enqueueAsFuture(getSigningTemplateCall(params));
+  }
+
+  /**
+   * Builds a call that expects a signing template JSON response.
+   *
+   * @param params parameters for the get signing template request.
+   * @return a call that yields a {@link PdfGateSigningTemplate} response.
+   */
+  public CallSigningTemplate getSigningTemplateCall(GetSigningTemplateParams params) {
+    return new PdfGateSigningTemplateCall(callBuilder.buildGetSigningTemplateCall(params));
+  }
+
+  /**
+   * Updates a signing template and returns the updated signing template metadata
+   * response.
+   *
+   * <p>Only the values that are set change, and at least one of {@code name},
+   * {@code metadata} and {@code documents} is needed. {@code metadata} replaces the
+   * stored metadata as a whole. {@code documents} replaces every document of the
+   * template with new copies, and each new document gets a new {@code documentId}.
+   * Envelopes created before the update keep their own documents and their template
+   * version.
+   *
+   * @param params parameters for the update signing template request.
+   * @return the updated signing template metadata.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PdfGateSigningTemplate updateSigningTemplate(UpdateSigningTemplateParams params)
+      throws IOException {
+    return PdfGateCallExecutor.execute(updateSigningTemplateCall(params));
+  }
+
+  /**
+   * Updates a signing template asynchronously and returns the updated signing
+   * template metadata response.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the update signing template request.
+   * @return a future that completes with the updated signing template metadata.
+   */
+  public CompletableFuture<PdfGateSigningTemplate> updateSigningTemplateAsync(
+      UpdateSigningTemplateParams params) {
+    return enqueuer.enqueueAsFuture(updateSigningTemplateCall(params));
+  }
+
+  /**
+   * Builds a call that expects a signing template JSON response.
+   *
+   * @param params parameters for the update signing template request.
+   * @return a call that yields a {@link PdfGateSigningTemplate} response.
+   */
+  public CallSigningTemplate updateSigningTemplateCall(UpdateSigningTemplateParams params) {
+    return new PdfGateSigningTemplateCall(callBuilder.buildUpdateSigningTemplateCall(params));
+  }
+
+  /**
+   * Deletes a signing template and the files of its documents.
+   *
+   * <p>Envelopes created from the template are not affected. Each one has its own
+   * copy of the documents and keeps the ID and the version of the template.
+   *
+   * @param params parameters for the delete signing template request.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public void deleteSigningTemplate(DeleteSigningTemplateParams params)
+      throws IOException {
+    PdfGateCallExecutor.execute(deleteSigningTemplateCall(params));
+  }
+
+  /**
+   * Deletes a signing template asynchronously.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the delete signing template request.
+   * @return a future that completes when the signing template has been deleted.
+   */
+  public CompletableFuture<Void> deleteSigningTemplateAsync(
+      DeleteSigningTemplateParams params) {
+    return enqueuer.enqueueAsFuture(deleteSigningTemplateCall(params));
+  }
+
+  /**
+   * Builds a call that expects an empty (no content) response.
+   *
+   * @param params parameters for the delete signing template request.
+   * @return a call that yields no content.
+   */
+  public CallVoid deleteSigningTemplateCall(DeleteSigningTemplateParams params) {
+    return new PdfGateVoidCall(callBuilder.buildDeleteSigningTemplateCall(params));
+  }
+
+  /**
+   * Creates an envelope from a signing template and returns the envelope metadata
+   * response.
+   *
+   * <p>The parameters are the ones of {@link #createEnvelope(CreateEnvelopeParams)}
+   * with one difference. A document is named with the {@code documentId} it has in
+   * the template, in place of a {@code sourceDocumentId}. The request must include
+   * every document of the template, each one once. Every recipient needs a
+   * {@code role} of that document, and every role needs exactly one recipient. Use
+   * {@link #getSigningTemplate(GetSigningTemplateParams)} to read the documents and
+   * the roles.
+   *
+   * <p>The envelope gets its own copy of every document and is created in the
+   * {@code created} status. Call {@link #sendEnvelope(SendEnvelopeParams)} to send
+   * it. The returned envelope carries {@code template}, with the ID of the template
+   * and the version it had when the envelope was created.
+   *
+   * @param params parameters for the create signing template envelope request.
+   * @return the created envelope metadata.
+   * @throws PdfGateException when the request fails or the API returns a non-2xx response.
+   */
+  public PDFGateEnvelope createSigningTemplateEnvelope(
+      CreateSigningTemplateEnvelopeParams params) throws IOException {
+    return PdfGateCallExecutor.execute(createSigningTemplateEnvelopeCall(params));
+  }
+
+  /**
+   * Creates an envelope from a signing template asynchronously and returns the
+   * envelope metadata response.
+   *
+   * <p>The returned future completes exceptionally with {@link PdfGateException} on errors.
+   *
+   * @param params parameters for the create signing template envelope request.
+   * @return a future that completes with the created envelope metadata.
+   */
+  public CompletableFuture<PDFGateEnvelope> createSigningTemplateEnvelopeAsync(
+      CreateSigningTemplateEnvelopeParams params) {
+    return enqueuer.enqueueAsFuture(createSigningTemplateEnvelopeCall(params));
+  }
+
+  /**
+   * Builds a call that expects an envelope JSON response.
+   *
+   * @param params parameters for the create signing template envelope request.
+   * @return a call that yields a {@link PDFGateEnvelope} response.
+   */
+  public CallEnvelope createSigningTemplateEnvelopeCall(
+      CreateSigningTemplateEnvelopeParams params) {
+    return new PdfGateEnvelopeCall(
+        callBuilder.buildCreateSigningTemplateEnvelopeCall(params));
+  }
+
+  /**
    * Creates a stored recipient and returns the recipient metadata response.
    *
    * <p>The email is stored lowercased and cannot be changed after creation. Emails
@@ -1454,6 +1746,29 @@ public final class PdfGate {
    */
   public void enqueue(CallBrandingList call,
                       PdfGateCallback<PdfGateBrandingListResponse> callback) {
+    enqueuer.enqueue(call, callback);
+  }
+
+  /**
+   * Enqueues a JSON response call and maps the response to {@link PdfGateSigningTemplate}.
+   *
+   * @param call     the call to enqueue.
+   * @param callback the callback for the response.
+   */
+  public void enqueue(CallSigningTemplate call,
+                      PdfGateCallback<PdfGateSigningTemplate> callback) {
+    enqueuer.enqueue(call, callback);
+  }
+
+  /**
+   * Enqueues a JSON response call and maps the response to
+   * {@link PdfGateSigningTemplateListResponse}.
+   *
+   * @param call     the call to enqueue.
+   * @param callback the callback for the response.
+   */
+  public void enqueue(CallSigningTemplateList call,
+                      PdfGateCallback<PdfGateSigningTemplateListResponse> callback) {
     enqueuer.enqueue(call, callback);
   }
 

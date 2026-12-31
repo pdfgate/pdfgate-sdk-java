@@ -83,6 +83,23 @@ final class PdfGateEnqueuer {
   }
 
   /**
+   * Enqueues a JSON response call and maps the response to {@link PdfGateSigningTemplate}.
+   */
+  public void enqueue(CallSigningTemplate call,
+                      PdfGateCallback<PdfGateSigningTemplate> callback) {
+    call.enqueue(new PdfGateSigningTemplateResponseParserCallback(callback));
+  }
+
+  /**
+   * Enqueues a JSON response call and maps the response to
+   * {@link PdfGateSigningTemplateListResponse}.
+   */
+  public void enqueue(CallSigningTemplateList call,
+                      PdfGateCallback<PdfGateSigningTemplateListResponse> callback) {
+    call.enqueue(new PdfGateSigningTemplateListResponseParserCallback(callback));
+  }
+
+  /**
    * Enqueues an empty (no content) response call.
    */
   public void enqueue(CallVoid call, PdfGateCallback<Void> callback) {
@@ -156,6 +173,21 @@ final class PdfGateEnqueuer {
    * Enqueues a branding list response call and returns a {@link CompletableFuture}.
    */
   public CompletableFuture<PdfGateBrandingListResponse> enqueueAsFuture(CallBrandingList call) {
+    return enqueueAsFuture(call, this::enqueue);
+  }
+
+  /**
+   * Enqueues a signing template response call and returns a {@link CompletableFuture}.
+   */
+  public CompletableFuture<PdfGateSigningTemplate> enqueueAsFuture(CallSigningTemplate call) {
+    return enqueueAsFuture(call, this::enqueue);
+  }
+
+  /**
+   * Enqueues a signing template list response call and returns a {@link CompletableFuture}.
+   */
+  public CompletableFuture<PdfGateSigningTemplateListResponse> enqueueAsFuture(
+      CallSigningTemplateList call) {
     return enqueueAsFuture(call, this::enqueue);
   }
 

@@ -111,6 +111,27 @@ final class PdfGateCallExecutor {
     }
   }
 
+  static PdfGateSigningTemplate execute(CallSigningTemplate call) throws PdfGateException {
+    try (Response response = call.execute()) {
+      return PdfGateResponseParser.parseSigningTemplate(response);
+    } catch (PdfGateException e) {
+      throw e;
+    } catch (IOException e) {
+      throw PdfGateException.fromException(e);
+    }
+  }
+
+  static PdfGateSigningTemplateListResponse execute(CallSigningTemplateList call)
+      throws PdfGateException {
+    try (Response response = call.execute()) {
+      return PdfGateResponseParser.parseSigningTemplateList(response);
+    } catch (PdfGateException e) {
+      throw e;
+    } catch (IOException e) {
+      throw PdfGateException.fromException(e);
+    }
+  }
+
   static void execute(CallVoid call) throws PdfGateException {
     try (Response response = call.execute()) {
       PdfGateResponseParser.ensureSuccess(response);

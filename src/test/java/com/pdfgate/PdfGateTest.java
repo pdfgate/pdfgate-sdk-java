@@ -2884,4 +2884,921 @@ public class PdfGateTest {
           "the API message should be exposed");
     }
   }
+
+  private String signingTemplateJson(Object... extra) {
+    Map<String, Object> template = mapOf(
+        "id", "tpl_123",
+        "name", "Employment contract",
+        "documents", java.util.Collections.singletonList(mapOf(
+            "documentId", "tdoc_123",
+            "name", "Contract",
+            "roles", java.util.Arrays.asList(
+                mapOf(
+                    "name", "employee",
+                    "fields", java.util.Arrays.asList(
+                        mapOf("name", "employee_name", "type", "text", "required", true,
+                            "page", 1, "disabled", false),
+                        mapOf("name", "start_date", "type", "date", "required", true,
+                            "page", 1, "format", "dd/mm/yyyy", "disabled", false)
+                    )),
+                mapOf(
+                    "name", "manager",
+                    "fields", java.util.Collections.singletonList(
+                        mapOf("name", "manager_signature", "type", "signature",
+                            "required", true, "page", 2)
+                    ))
+            )
+        )),
+        "createdAt", "2026-01-01T00:00:00.000Z"
+    );
+    template.putAll(mapOf(extra));
+    return PdfGateJson.gson().toJson(template);
+  }
+
+  private String signingTemplateListJson(String... templates) {
+    return "{\"signingTemplates\":[" + String.join(",", templates) + "],"
+        + "\"pagination\":{\"page\":1,\"limit\":20,\"totalRecords\":" + templates.length
+        + ",\"totalPages\":" + (templates.length == 0 ? 0 : 1) + "}}";
+  }
+
+  private String templateEnvelopeJson(Object... extra) {
+    Map<String, Object> envelope = mapOf(
+        "id", "env_123",
+        "status", "created",
+        "documents", java.util.Collections.singletonList(mapOf(
+            "sourceDocumentId", "doc_copy_123",
+            "recipients", java.util.Collections.singletonList(mapOf(
+                "email", "anna@example.com",
+                "status", "pending",
+                "fields", java.util.Collections.emptyList()
+            )),
+            "status", "pending"
+        )),
+        "createdAt", "2024-02-13T15:56:12.607Z"
+    );
+    envelope.putAll(mapOf(extra));
+    return PdfGateJson.gson().toJson(envelope);
+  }
+
+  @Test
+  public void createSigningTemplateSendsBodyAndParsesResponse() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, signingTemplateJson(
+          "version", 2,
+          "metadata", mapOf("department", "hr"),
+          "updatedAt", "2026-01-02T00:00:00.000Z")));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateSigningTemplate result = pdfGateClient.createSigningTemplate(
+          CreateSigningTemplateParams.builder()
+              .name("Employment contract")
+              .documents(java.util.Collections.singletonList(SigningTemplateDocument.builder()
+                  .sourceDocumentId("doc_123")
+                  .name("Contract")
+                  .build()))
+              .metadata(mapOf("department", "hr"))
+              .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("POST", request.getMethod(), "method should be POST");
+      Assertions.assertEquals("/signing-template", request.getPath(),
+          "path should be /signing-template");
+      Assertions.assertEquals("Bearer test_mock_key", request.getHeader("Authorization"),
+          "the API key should be sent");
+      Assertions.assertTrue(request.getHeader("Content-Type").startsWith("application/json"),
+          "content type should be JSON");
+      Assertions.assertEquals(
+          "{\"name\":\"Employment contract\","
+              + "\"documents\":[{\"sourceDocumentId\":\"doc_123\",\"name\":\"Contract\"}],"
+              + "\"metadata\":{\"department\":\"hr\"}}",
+          request.getBody().readUtf8(),
+          "body should hold the name, the documents and the metadata");
+
+      Assertions.assertEquals("tpl_123", result.getId(), "id should be parsed");
+      Assertions.assertEquals("Employment contract", result.getName(), "name should be parsed");
+      Assertions.assertEquals(Optional.of(2), result.getVersion(), "version should be parsed");
+      Assertions.assertEquals("hr", result.getMetadata().get().get("department"),
+          "metadata should be parsed");
+      Assertions.assertEquals(Instant.parse("2026-01-01T00:00:00.000Z"), result.getCreatedAt(),
+          "createdAt should be parsed");
+      Assertions.assertEquals(Optional.of(Instant.parse("2026-01-02T00:00:00.000Z")),
+          result.getUpdatedAt(), "updatedAt should be parsed");
+      Assertions.assertEquals(1, result.getDocuments().size(), "the document should be parsed");
+      SigningTemplateDocumentResponse document = result.getDocuments().get(0);
+      Assertions.assertEquals("tdoc_123", document.getDocumentId(),
+          "documentId should be parsed");
+      Assertions.assertEquals("Contract", document.getName(), "document name should be parsed");
+      Assertions.assertEquals(2, document.getRoles().size(), "both roles should be parsed");
+      SigningTemplateRoleResponse employee = document.getRoles().get(0);
+      Assertions.assertEquals("employee", employee.getName(), "role name should be parsed");
+      Assertions.assertEquals(2, employee.getFields().size(), "the fields should be parsed");
+      SigningTemplateFieldResponse nameField = employee.getFields().get(0);
+      Assertions.assertEquals("employee_name", nameField.getName(),
+          "field name should be parsed");
+      Assertions.assertEquals(DocumentFieldType.TEXT, nameField.getType(),
+          "field type should be parsed");
+      Assertions.assertTrue(nameField.isRequired(), "required should be parsed");
+      Assertions.assertEquals(Optional.of(1), nameField.getPage(), "page should be parsed");
+      Assertions.assertEquals(Optional.of(false), nameField.getDisabled(),
+          "disabled should be parsed");
+      Assertions.assertFalse(nameField.getFormat().isPresent(),
+          "format should be empty when absent");
+      Assertions.assertEquals(Optional.of("dd/mm/yyyy"), employee.getFields().get(1).getFormat(),
+          "format should be parsed");
+      SigningTemplateRoleResponse manager = document.getRoles().get(1);
+      Assertions.assertEquals("manager", manager.getName(), "role name should be parsed");
+      SigningTemplateFieldResponse signatureField = manager.getFields().get(0);
+      Assertions.assertEquals(DocumentFieldType.SIGNATURE, signatureField.getType(),
+          "field type should be parsed");
+      Assertions.assertEquals(Optional.of(2), signatureField.getPage(), "page should be parsed");
+      Assertions.assertFalse(signatureField.getDisabled().isPresent(),
+          "disabled should be empty when absent");
+    }
+  }
+
+  @Test
+  public void createSigningTemplateOmitsUnsetMetadata() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, signingTemplateJson()));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      pdfGateClient.createSigningTemplate(CreateSigningTemplateParams.builder()
+          .name("Employment contract")
+          .documents(java.util.Arrays.asList(
+              SigningTemplateDocument.builder()
+                  .sourceDocumentId("doc_123")
+                  .name("Contract")
+                  .build(),
+              SigningTemplateDocument.builder()
+                  .sourceDocumentId("doc_456")
+                  .name("Annex")
+                  .build()))
+          .build());
+
+      JsonObject requestJson = PdfGateJson.gson().fromJson(
+          server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8(), JsonObject.class);
+      Assertions.assertEquals(2, requestJson.size(),
+          "body should only hold the name and the documents");
+      Assertions.assertFalse(requestJson.has("metadata"), "unset metadata should be omitted");
+      Assertions.assertEquals(2, requestJson.getAsJsonArray("documents").size(),
+          "both documents should be forwarded");
+      Assertions.assertEquals("doc_456",
+          requestJson.getAsJsonArray("documents").get(1).getAsJsonObject()
+              .get("sourceDocumentId").getAsString(),
+          "the order of the documents should be kept");
+    }
+  }
+
+  @Test
+  public void createSigningTemplateRequiresNameAndDocuments() {
+    PdfGate pdfGateClient = buildClient("http://localhost");
+    java.util.List<SigningTemplateDocument> documents =
+        java.util.Collections.singletonList(SigningTemplateDocument.builder()
+            .sourceDocumentId("doc_123")
+            .name("Contract")
+            .build());
+
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.createSigningTemplateCall(null), "missing params should be rejected");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.createSigningTemplateCall(CreateSigningTemplateParams.builder()
+            .documents(documents)
+            .build()),
+        "a missing name should be rejected");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.createSigningTemplateCall(CreateSigningTemplateParams.builder()
+            .name("Employment contract")
+            .build()),
+        "missing documents should be rejected");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.createSigningTemplateCall(CreateSigningTemplateParams.builder()
+            .name("Employment contract")
+            .documents(java.util.Collections.<SigningTemplateDocument>emptyList())
+            .build()),
+        "an empty list of documents should be rejected");
+  }
+
+  @Test
+  public void signingTemplateParsesAbsentValuesAndEveryFieldValue() throws Exception {
+    String body = PdfGateJson.gson().toJson(mapOf(
+        "id", "tpl_123",
+        "name", "Order form",
+        "documents", java.util.Collections.singletonList(mapOf(
+            "documentId", "tdoc_123",
+            "name", "Form",
+            "roles", java.util.Collections.singletonList(mapOf(
+                "name", "Recipient 1",
+                "fields", java.util.Arrays.asList(
+                    mapOf("name", "plan", "type", "select", "required", false,
+                        "description", "Plan of the customer", "value", "pro",
+                        "options", java.util.Arrays.asList(
+                            mapOf("label", "Starter", "value", "starter"),
+                            mapOf("label", "Pro"))),
+                    mapOf("name", "seats", "type", "number", "required", true,
+                        "maxLength", 3, "value", 5),
+                    mapOf("name", "terms", "type", "checkbox", "required", true,
+                        "checked", true, "value", true),
+                    mapOf("name", "signed_at", "type", "datetime", "required", true,
+                        "autoFill", true, "disabled", true),
+                    mapOf("name", "payment", "type", "radio", "required", false,
+                        "options", java.util.Collections.singletonList(
+                            mapOf("label", "Card", "value", "card", "page", 2,
+                                "buttonValue", "card_button"))),
+                    mapOf("name", "extra", "type", "text", "required", false,
+                        "value", mapOf("nested", "object"))
+                )
+            ))
+        )),
+        "createdAt", "2026-01-01T00:00:00.000Z"
+    ));
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateSigningTemplate result = pdfGateClient.getSigningTemplate(
+          GetSigningTemplateParams.builder().id("tpl_123").build());
+
+      Assertions.assertFalse(result.getVersion().isPresent(),
+          "version should be empty until the first envelope");
+      Assertions.assertFalse(result.getUpdatedAt().isPresent(),
+          "updatedAt should be empty when absent");
+      Assertions.assertFalse(result.getMetadata().isPresent(),
+          "metadata should be empty when absent");
+
+      SigningTemplateRoleResponse role = result.getDocuments().get(0).getRoles().get(0);
+      Assertions.assertEquals("Recipient 1", role.getName(), "role name should be parsed");
+      java.util.List<SigningTemplateFieldResponse> fields = role.getFields();
+
+      SigningTemplateFieldResponse plan = fields.get(0);
+      Assertions.assertEquals(DocumentFieldType.SELECT, plan.getType(), "type should be parsed");
+      Assertions.assertFalse(plan.isRequired(), "required should be parsed");
+      Assertions.assertEquals(Optional.of("Plan of the customer"), plan.getDescription(),
+          "description should be parsed");
+      Assertions.assertEquals(Optional.of("pro"), plan.getValue(),
+          "a text value should be parsed");
+      Assertions.assertFalse(plan.getPage().isPresent(), "page should be empty when absent");
+      Assertions.assertEquals(2, plan.getOptions().get().size(), "options should be parsed");
+      SigningTemplateFieldOptionResponse starter = plan.getOptions().get().get(0);
+      Assertions.assertEquals("Starter", starter.getLabel(), "option label should be parsed");
+      Assertions.assertEquals(Optional.of("starter"), starter.getValue(),
+          "option value should be parsed");
+      Assertions.assertFalse(starter.getPage().isPresent(),
+          "option page should be empty when absent");
+      Assertions.assertFalse(starter.getButtonValue().isPresent(),
+          "option buttonValue should be empty when absent");
+      Assertions.assertFalse(plan.getOptions().get().get(1).getValue().isPresent(),
+          "option value should be empty when absent");
+
+      SigningTemplateFieldResponse seats = fields.get(1);
+      Assertions.assertEquals(Optional.of(3), seats.getMaxLength(),
+          "maxLength should be parsed");
+      Assertions.assertEquals(Optional.of(5.0), seats.getValue(),
+          "a number value should be parsed");
+      Assertions.assertFalse(seats.getOptions().isPresent(),
+          "options should be empty when absent");
+      Assertions.assertFalse(seats.getDescription().isPresent(),
+          "description should be empty when absent");
+
+      SigningTemplateFieldResponse terms = fields.get(2);
+      Assertions.assertEquals(Optional.of(true), terms.getChecked(), "checked should be parsed");
+      Assertions.assertEquals(Optional.of(true), terms.getValue(),
+          "a boolean value should be parsed");
+      Assertions.assertFalse(terms.getMaxLength().isPresent(),
+          "maxLength should be empty when absent");
+
+      SigningTemplateFieldResponse signedAt = fields.get(3);
+      Assertions.assertEquals(DocumentFieldType.DATETIME, signedAt.getType(),
+          "type should be parsed");
+      Assertions.assertEquals(Optional.of(true), signedAt.getAutoFill(),
+          "autoFill should be parsed");
+      Assertions.assertEquals(Optional.of(true), signedAt.getDisabled(),
+          "disabled should be parsed");
+      Assertions.assertFalse(signedAt.getValue().isPresent(),
+          "value should be empty when absent");
+      Assertions.assertFalse(signedAt.getChecked().isPresent(),
+          "checked should be empty when absent");
+
+      SigningTemplateFieldOptionResponse card = fields.get(4).getOptions().get().get(0);
+      Assertions.assertEquals(Optional.of(2), card.getPage(), "option page should be parsed");
+      Assertions.assertEquals(Optional.of("card_button"), card.getButtonValue(),
+          "option buttonValue should be parsed");
+      Assertions.assertFalse(fields.get(4).getAutoFill().isPresent(),
+          "autoFill should be empty when absent");
+
+      Assertions.assertEquals("object",
+          ((Map<?, ?>) fields.get(5).getValue().get()).get("nested"),
+          "an object value should be parsed");
+    }
+  }
+
+  @Test
+  public void listSigningTemplatesSendsNoQueryStringWithoutParameters() throws Exception {
+    String body = signingTemplateListJson(
+        signingTemplateJson("id", "tpl_new", "version", 3),
+        signingTemplateJson("id", "tpl_old"));
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateSigningTemplateListResponse result = pdfGateClient.listSigningTemplates();
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("GET", request.getMethod(), "method should be GET");
+      Assertions.assertEquals("/signing-templates", request.getPath(),
+          "path should be /signing-templates with no query string");
+      Assertions.assertEquals("Bearer test_mock_key", request.getHeader("Authorization"),
+          "the API key should be sent");
+      Assertions.assertEquals(0, request.getBodySize(), "list should send no body");
+
+      Assertions.assertEquals(2, result.getSigningTemplates().size(),
+          "both signing templates should be parsed");
+      Assertions.assertEquals("tpl_new", result.getSigningTemplates().get(0).getId(),
+          "the order of the response should be kept");
+      Assertions.assertEquals(Optional.of(3), result.getSigningTemplates().get(0).getVersion(),
+          "version should be parsed");
+      Assertions.assertEquals("tpl_old", result.getSigningTemplates().get(1).getId(),
+          "the order of the response should be kept");
+      Assertions.assertFalse(result.getSigningTemplates().get(1).getVersion().isPresent(),
+          "version should be empty when absent");
+      Assertions.assertEquals(Instant.parse("2026-01-01T00:00:00.000Z"),
+          result.getSigningTemplates().get(0).getCreatedAt(), "createdAt should be parsed");
+      SigningTemplatePagination pagination = result.getPagination();
+      Assertions.assertEquals(1, pagination.getPage(), "page should be parsed");
+      Assertions.assertEquals(20, pagination.getLimit(), "limit should be parsed");
+      Assertions.assertEquals(2, pagination.getTotalRecords(), "totalRecords should be parsed");
+      Assertions.assertEquals(1, pagination.getTotalPages(), "totalPages should be parsed");
+    }
+  }
+
+  @Test
+  public void listSigningTemplatesSendsPageAndLimitAsQueryParameters() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      for (int i = 0; i < 5; i++) {
+        server.enqueue(jsonResponse(200, signingTemplateListJson()));
+      }
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateSigningTemplateListResponse result = pdfGateClient.listSigningTemplates(
+          ListSigningTemplatesParams.builder().page(2).limit(50).build());
+      Assertions.assertEquals("GET /signing-templates?page=2&limit=50", methodAndPath(server),
+          "page and limit should both be sent");
+      Assertions.assertTrue(result.getSigningTemplates().isEmpty(),
+          "an empty list should be parsed");
+      Assertions.assertEquals(0, result.getPagination().getTotalRecords(),
+          "totalRecords should be parsed");
+
+      pdfGateClient.listSigningTemplates(ListSigningTemplatesParams.builder().limit(5).build());
+      Assertions.assertEquals("GET /signing-templates?limit=5", methodAndPath(server),
+          "only the limit should be sent");
+
+      pdfGateClient.listSigningTemplates(ListSigningTemplatesParams.builder().page(3).build());
+      Assertions.assertEquals("GET /signing-templates?page=3", methodAndPath(server),
+          "only the page should be sent");
+
+      pdfGateClient.listSigningTemplates(ListSigningTemplatesParams.builder().build());
+      Assertions.assertEquals("GET /signing-templates", methodAndPath(server),
+          "empty parameters should send no query string");
+
+      pdfGateClient.listSigningTemplates(null);
+      Assertions.assertEquals("GET /signing-templates", methodAndPath(server),
+          "missing parameters should send no query string");
+    }
+  }
+
+  @Test
+  public void getSigningTemplateSendsGetRequestAndParsesResponse() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, signingTemplateJson()));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateSigningTemplate result = pdfGateClient.getSigningTemplate(
+          GetSigningTemplateParams.builder().id("tpl_123").build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("GET", request.getMethod(), "method should be GET");
+      Assertions.assertEquals("/signing-template/tpl_123", request.getPath(),
+          "path should target the signing template");
+      Assertions.assertEquals(0, request.getBodySize(), "get should send no body");
+      Assertions.assertEquals("Employment contract", result.getName(), "name should be parsed");
+      Assertions.assertFalse(result.getVersion().isPresent(),
+          "version should be empty when absent");
+      Assertions.assertFalse(result.getUpdatedAt().isPresent(),
+          "updatedAt should be empty when absent");
+      Assertions.assertEquals(DocumentFieldType.SIGNATURE,
+          result.getDocuments().get(0).getRoles().get(1).getFields().get(0).getType(),
+          "field type should be parsed");
+    }
+  }
+
+  @Test
+  public void updateSigningTemplateSendsOnlyTheSetValues() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      for (int i = 0; i < 4; i++) {
+        server.enqueue(jsonResponse(200, signingTemplateJson(
+            "name", "Employment contract 2026",
+            "updatedAt", "2026-01-02T00:00:00.000Z")));
+      }
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateSigningTemplate result = pdfGateClient.updateSigningTemplate(
+          UpdateSigningTemplateParams.builder()
+              .id("tpl_123")
+              .name("Employment contract 2026")
+              .build());
+      pdfGateClient.updateSigningTemplate(UpdateSigningTemplateParams.builder()
+          .id("tpl_123")
+          .metadata(mapOf("department", "hr", "year", "2026"))
+          .build());
+      pdfGateClient.updateSigningTemplate(UpdateSigningTemplateParams.builder()
+          .id("tpl_123")
+          .documents(java.util.Collections.singletonList(SigningTemplateDocument.builder()
+              .sourceDocumentId("doc_456")
+              .name("Contract")
+              .build()))
+          .build());
+      pdfGateClient.updateSigningTemplate(UpdateSigningTemplateParams.builder()
+          .id("tpl_123")
+          .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("PATCH", request.getMethod(), "method should be PATCH");
+      Assertions.assertEquals("/signing-template/tpl_123", request.getPath(),
+          "path should target the signing template");
+      Assertions.assertTrue(request.getHeader("Content-Type").startsWith("application/json"),
+          "content type should be JSON");
+      Assertions.assertEquals("{\"name\":\"Employment contract 2026\"}",
+          request.getBody().readUtf8(),
+          "body should only contain the name, without the template id");
+      Assertions.assertEquals("Employment contract 2026", result.getName(),
+          "name should be parsed");
+      Assertions.assertEquals(Optional.of(Instant.parse("2026-01-02T00:00:00.000Z")),
+          result.getUpdatedAt(), "updatedAt should be parsed");
+
+      Assertions.assertEquals("{\"metadata\":{\"department\":\"hr\",\"year\":\"2026\"}}",
+          server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8(),
+          "body should only contain the metadata");
+      Assertions.assertEquals(
+          "{\"documents\":[{\"sourceDocumentId\":\"doc_456\",\"name\":\"Contract\"}]}",
+          server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8(),
+          "body should only contain the documents");
+      Assertions.assertEquals("{}",
+          server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8(),
+          "body should be empty when no value is set, so the API answers");
+    }
+  }
+
+  @Test
+  public void deleteSigningTemplateSendsDeleteRequestWithoutBody() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(new MockResponse().setResponseCode(204));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      pdfGateClient.deleteSigningTemplate(
+          DeleteSigningTemplateParams.builder().id("tpl_123").build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("DELETE", request.getMethod(), "method should be DELETE");
+      Assertions.assertEquals("/signing-template/tpl_123", request.getPath(),
+          "path should target the signing template");
+      Assertions.assertEquals(0, request.getBodySize(), "delete should send no body");
+    }
+  }
+
+  @Test
+  public void signingTemplateMethodsRequireAnId() {
+    PdfGate pdfGateClient = buildClient("http://localhost");
+
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.getSigningTemplateCall(GetSigningTemplateParams.builder().build()),
+        "a missing id should be rejected on get");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.getSigningTemplateCall(null),
+        "missing params should be rejected on get");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.updateSigningTemplateCall(
+            UpdateSigningTemplateParams.builder().name("Employment contract").build()),
+        "a missing id should be rejected on update");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.deleteSigningTemplateCall(DeleteSigningTemplateParams.builder().build()),
+        "a missing id should be rejected on delete");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.createSigningTemplateEnvelopeCall(
+            CreateSigningTemplateEnvelopeParams.builder().requesterName("John Doe").build()),
+        "a missing id should be rejected on create envelope");
+    Assertions.assertThrows(IllegalArgumentException.class, () ->
+        pdfGateClient.createSigningTemplateEnvelopeCall(null),
+        "missing params should be rejected on create envelope");
+  }
+
+  @Test
+  public void createSigningTemplateEnvelopeSendsBodyWithoutTheTemplateIdAndParsesTheTemplate()
+      throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, templateEnvelopeJson(
+          "template", mapOf("id", "tpl_123", "version", 2))));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PDFGateEnvelope result = pdfGateClient.createSigningTemplateEnvelope(
+          CreateSigningTemplateEnvelopeParams.builder()
+              .id("tpl_123")
+              .requesterName("John Doe")
+              .requestSubject("Please sign {{documentName}}")
+              .requestNote("Hi {{recipientName}},\nplease sign.")
+              .expiresInDays(30)
+              .brandingId("brd_123")
+              .viewers(java.util.Collections.singletonList(EnvelopeViewer.builder()
+                  .email("vera@example.com")
+                  .name("Vera Viewer")
+                  .build()))
+              .metadata(mapOf("customerId", "cus_123"))
+              .documents(java.util.Collections.singletonList(
+                  SigningTemplateEnvelopeDocument.builder()
+                      .documentId("tdoc_123")
+                      .name("Contract for Anna")
+                      .recipients(java.util.Arrays.asList(
+                          EnvelopeRecipient.builder()
+                              .role("employee")
+                              .email("anna@example.com")
+                              .name("Anna Smith")
+                              .signingOrder(1)
+                              .embedded(true)
+                              .requestSubject("For you only")
+                              .build(),
+                          EnvelopeRecipient.builder()
+                              .role("manager")
+                              .recipientId("rec_123")
+                              .signingOrder(2)
+                              .autoSign(true)
+                              .build()))
+                      .build()))
+              .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("POST", request.getMethod(), "method should be POST");
+      Assertions.assertEquals("/signing-template/tpl_123/envelope", request.getPath(),
+          "path should target the envelope endpoint of the signing template");
+      Assertions.assertEquals("Bearer test_mock_key", request.getHeader("Authorization"),
+          "the API key should be sent");
+      Assertions.assertTrue(request.getHeader("Content-Type").startsWith("application/json"),
+          "content type should be JSON");
+      String requestBody = request.getBody().readUtf8();
+      JsonObject requestJson = PdfGateJson.gson().fromJson(requestBody, JsonObject.class);
+      Assertions.assertFalse(requestJson.has("id"),
+          "the template id should not be part of the body");
+      Assertions.assertFalse(requestJson.has("noBranding"),
+          "noBranding should never be part of the request");
+      Assertions.assertEquals(8, requestJson.size(),
+          "body should hold the eight values that were set");
+      Assertions.assertEquals("John Doe", requestJson.get("requesterName").getAsString(),
+          "requesterName should be forwarded");
+      Assertions.assertEquals("Please sign {{documentName}}",
+          requestJson.get("requestSubject").getAsString(), "requestSubject should be forwarded");
+      Assertions.assertEquals("Hi {{recipientName}},\nplease sign.",
+          requestJson.get("requestNote").getAsString(),
+          "requestNote should be forwarded with its line break");
+      Assertions.assertEquals(30, requestJson.get("expiresInDays").getAsInt(),
+          "expiresInDays should be forwarded");
+      Assertions.assertEquals("brd_123", requestJson.get("brandingId").getAsString(),
+          "brandingId should be forwarded");
+      Assertions.assertEquals("cus_123",
+          requestJson.getAsJsonObject("metadata").get("customerId").getAsString(),
+          "metadata should be forwarded");
+      Assertions.assertEquals(
+          "[{\"email\":\"vera@example.com\",\"name\":\"Vera Viewer\"}]",
+          requestJson.getAsJsonArray("viewers").toString(), "viewers should be forwarded");
+      Assertions.assertEquals(1, requestJson.getAsJsonArray("documents").size(),
+          "the document should be forwarded");
+      JsonObject requestDocument =
+          requestJson.getAsJsonArray("documents").get(0).getAsJsonObject();
+      Assertions.assertEquals(3, requestDocument.size(),
+          "a document should hold its documentId, name and recipients");
+      Assertions.assertFalse(requestDocument.has("sourceDocumentId"),
+          "a template envelope document is not named by a sourceDocumentId");
+      Assertions.assertEquals("tdoc_123", requestDocument.get("documentId").getAsString(),
+          "documentId should be forwarded");
+      Assertions.assertEquals("Contract for Anna", requestDocument.get("name").getAsString(),
+          "document name should be forwarded");
+      Assertions.assertEquals(
+          "{\"email\":\"anna@example.com\",\"name\":\"Anna Smith\",\"embedded\":true,"
+              + "\"role\":\"employee\",\"signingOrder\":1,\"requestSubject\":\"For you only\"}",
+          requestDocument.getAsJsonArray("recipients").get(0).toString(),
+          "the first recipient should be forwarded with its role");
+      Assertions.assertEquals(
+          "{\"recipientId\":\"rec_123\",\"role\":\"manager\",\"signingOrder\":2,"
+              + "\"autoSign\":true}",
+          requestDocument.getAsJsonArray("recipients").get(1).toString(),
+          "the second recipient should be forwarded with its role");
+      Assertions.assertFalse(requestBody.contains("null"),
+          "the request should carry no null values");
+
+      Assertions.assertEquals("env_123", result.getId(), "id should be parsed");
+      Assertions.assertEquals(EnvelopeStatus.CREATED, result.getStatus(),
+          "status should be parsed");
+      Assertions.assertTrue(result.getTemplate().isPresent(), "template should be parsed");
+      Assertions.assertEquals("tpl_123", result.getTemplate().get().getId(),
+          "template id should be parsed");
+      Assertions.assertEquals(2, result.getTemplate().get().getVersion(),
+          "template version should be parsed");
+    }
+  }
+
+  @Test
+  public void createSigningTemplateEnvelopeOmitsUnsetValues() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, templateEnvelopeJson(
+          "template", mapOf("id", "tpl_123", "version", 1))));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      pdfGateClient.createSigningTemplateEnvelope(
+          CreateSigningTemplateEnvelopeParams.builder()
+              .id("tpl_123")
+              .requesterName("John Doe")
+              .documents(java.util.Collections.singletonList(
+                  SigningTemplateEnvelopeDocument.builder()
+                      .documentId("tdoc_123")
+                      .recipients(java.util.Collections.singletonList(
+                          EnvelopeRecipient.builder()
+                              .role("employee")
+                              .recipientId("rec_123")
+                              .build()))
+                      .build()))
+              .build());
+
+      Assertions.assertEquals(
+          "{\"documents\":[{\"documentId\":\"tdoc_123\","
+              + "\"recipients\":[{\"recipientId\":\"rec_123\",\"role\":\"employee\"}]}],"
+              + "\"requesterName\":\"John Doe\"}",
+          server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8(),
+          "unset values should be omitted, so the account default branding applies and "
+              + "the document keeps its name in the template");
+    }
+  }
+
+  @Test
+  public void createSigningTemplateEnvelopeSendsNullBrandingIdForNoBranding() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, templateEnvelopeJson()));
+      server.enqueue(jsonResponse(201, templateEnvelopeJson()));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      java.util.List<SigningTemplateEnvelopeDocument> documents =
+          java.util.Collections.singletonList(SigningTemplateEnvelopeDocument.builder()
+              .documentId("tdoc_123")
+              .recipients(java.util.Collections.singletonList(EnvelopeRecipient.builder()
+                  .role("employee")
+                  .recipientId("rec_123")
+                  .build()))
+              .build());
+      pdfGateClient.createSigningTemplateEnvelope(
+          CreateSigningTemplateEnvelopeParams.builder()
+              .id("tpl_123")
+              .requesterName("John Doe")
+              .documents(documents)
+              .noBranding(true)
+              .build());
+      pdfGateClient.createSigningTemplateEnvelope(
+          CreateSigningTemplateEnvelopeParams.builder()
+              .id("tpl_123")
+              .requesterName("John Doe")
+              .documents(documents)
+              .brandingId("brd_123")
+              .noBranding(true)
+              .build());
+
+      okhttp3.mockwebserver.RecordedRequest request = server.takeRequest(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("/signing-template/tpl_123/envelope", request.getPath(),
+          "path should target the envelope endpoint of the signing template");
+      String requestBody = request.getBody().readUtf8();
+      Assertions.assertTrue(requestBody.contains("\"brandingId\":null"),
+          "the request should carry an explicit null brandingId");
+      JsonObject requestJson = PdfGateJson.gson().fromJson(requestBody, JsonObject.class);
+      Assertions.assertTrue(requestJson.get("brandingId").isJsonNull(),
+          "brandingId should be a JSON null");
+      Assertions.assertFalse(requestJson.has("id"),
+          "the template id should not be part of the body");
+      Assertions.assertFalse(requestJson.has("noBranding"),
+          "noBranding should never be part of the request");
+      Assertions.assertEquals(3, requestJson.size(),
+          "body should hold documents, requesterName and the null brandingId");
+      JsonObject requestDocument =
+          requestJson.getAsJsonArray("documents").get(0).getAsJsonObject();
+      Assertions.assertEquals(2, requestDocument.size(),
+          "an unset document name should still be omitted, not sent as null");
+      Assertions.assertEquals(2,
+          requestDocument.getAsJsonArray("recipients").get(0).getAsJsonObject().size(),
+          "unset recipient values should still be omitted, not sent as null");
+
+      JsonObject secondJson = PdfGateJson.gson().fromJson(
+          server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8(), JsonObject.class);
+      Assertions.assertTrue(secondJson.get("brandingId").isJsonNull(),
+          "noBranding should win over a brandingId");
+    }
+  }
+
+  @Test
+  public void envelopeNotCreatedFromASigningTemplateHasNoTemplate() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, templateEnvelopeJson()));
+      server.enqueue(jsonResponse(200, templateEnvelopeJson(
+          "template", mapOf("id", "tpl_123", "version", 4))));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PDFGateEnvelope plain = pdfGateClient.getEnvelope(
+          GetEnvelopeParams.builder().id("env_123").build());
+      PDFGateEnvelope fromTemplate = pdfGateClient.getEnvelope(
+          GetEnvelopeParams.builder().id("env_123").build());
+
+      Assertions.assertFalse(plain.getTemplate().isPresent(),
+          "template should be empty when absent");
+      Assertions.assertEquals("tpl_123", fromTemplate.getTemplate().get().getId(),
+          "getEnvelope should return the template id");
+      Assertions.assertEquals(4, fromTemplate.getTemplate().get().getVersion(),
+          "getEnvelope should return the template version");
+      Assertions.assertNotEquals(plain, fromTemplate,
+          "the template should be part of the equality of an envelope");
+    }
+  }
+
+  @Test
+  public void signingTemplateAsyncMethodsReturnParsedResponses() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(201, signingTemplateJson()));
+      server.enqueue(jsonResponse(200, signingTemplateListJson(signingTemplateJson())));
+      server.enqueue(jsonResponse(200, signingTemplateListJson(signingTemplateJson())));
+      server.enqueue(jsonResponse(200, signingTemplateJson()));
+      server.enqueue(jsonResponse(200, signingTemplateJson("name", "Renamed")));
+      server.enqueue(jsonResponse(201, templateEnvelopeJson(
+          "template", mapOf("id", "tpl_123", "version", 1))));
+      server.enqueue(new MockResponse().setResponseCode(204));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateSigningTemplate created = pdfGateClient.createSigningTemplateAsync(
+          CreateSigningTemplateParams.builder()
+              .name("Employment contract")
+              .documents(java.util.Collections.singletonList(SigningTemplateDocument.builder()
+                  .sourceDocumentId("doc_123")
+                  .name("Contract")
+                  .build()))
+              .build())
+          .get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("tpl_123", created.getId(),
+          "created signing template should be parsed");
+      Assertions.assertEquals("POST /signing-template", methodAndPath(server),
+          "create should post to /signing-template");
+
+      PdfGateSigningTemplateListResponse listed =
+          pdfGateClient.listSigningTemplatesAsync().get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals(1, listed.getSigningTemplates().size(),
+          "the list should be parsed");
+      Assertions.assertEquals("GET /signing-templates", methodAndPath(server),
+          "list should get /signing-templates");
+
+      PdfGateSigningTemplateListResponse listedPage = pdfGateClient.listSigningTemplatesAsync(
+          ListSigningTemplatesParams.builder().page(2).limit(1).build())
+          .get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals(1, listedPage.getPagination().getTotalRecords(),
+          "the pagination should be parsed");
+      Assertions.assertEquals("GET /signing-templates?page=2&limit=1", methodAndPath(server),
+          "list should send the page and the limit");
+
+      PdfGateSigningTemplate fetched = pdfGateClient.getSigningTemplateAsync(
+          GetSigningTemplateParams.builder().id("tpl_123").build()).get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("tpl_123", fetched.getId(),
+          "fetched signing template should be parsed");
+      Assertions.assertEquals("GET /signing-template/tpl_123", methodAndPath(server),
+          "get should target the signing template");
+
+      PdfGateSigningTemplate updated = pdfGateClient.updateSigningTemplateAsync(
+          UpdateSigningTemplateParams.builder().id("tpl_123").name("Renamed").build())
+          .get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("Renamed", updated.getName(),
+          "updated signing template should be parsed");
+      Assertions.assertEquals("PATCH /signing-template/tpl_123", methodAndPath(server),
+          "update should patch the signing template");
+
+      PDFGateEnvelope envelope = pdfGateClient.createSigningTemplateEnvelopeAsync(
+          CreateSigningTemplateEnvelopeParams.builder()
+              .id("tpl_123")
+              .requesterName("John Doe")
+              .documents(java.util.Collections.singletonList(
+                  SigningTemplateEnvelopeDocument.builder()
+                      .documentId("tdoc_123")
+                      .recipients(java.util.Collections.singletonList(
+                          EnvelopeRecipient.builder()
+                              .role("employee")
+                              .recipientId("rec_123")
+                              .build()))
+                      .build()))
+              .build())
+          .get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals(1, envelope.getTemplate().get().getVersion(),
+          "the template of the envelope should be parsed");
+      Assertions.assertEquals("POST /signing-template/tpl_123/envelope", methodAndPath(server),
+          "create envelope should post to the envelope endpoint of the signing template");
+
+      pdfGateClient.deleteSigningTemplateAsync(
+          DeleteSigningTemplateParams.builder().id("tpl_123").build())
+          .get(2, TimeUnit.SECONDS);
+      Assertions.assertEquals("DELETE /signing-template/tpl_123", methodAndPath(server),
+          "delete should target the signing template");
+    }
+  }
+
+  @Test
+  public void signingTemplateCallsCanBeEnqueuedWithCallbacks() throws Exception {
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(200, signingTemplateJson()));
+      server.enqueue(jsonResponse(200, signingTemplateListJson(signingTemplateJson())));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      CountDownLatch latch = new CountDownLatch(2);
+      AtomicReference<PdfGateSigningTemplate> template = new AtomicReference<>();
+      AtomicReference<PdfGateSigningTemplateListResponse> templateList =
+          new AtomicReference<>();
+      AtomicReference<Throwable> failure = new AtomicReference<>();
+
+      pdfGateClient.enqueue(
+          pdfGateClient.getSigningTemplateCall(
+              GetSigningTemplateParams.builder().id("tpl_123").build()),
+          new PdfGateCallback<PdfGateSigningTemplate>() {
+            @Override
+            public void onSuccess(okhttp3.Call call, PdfGateSigningTemplate value) {
+              template.set(value);
+              latch.countDown();
+            }
+
+            @Override
+            public void onFailure(okhttp3.Call call, Throwable t) {
+              failure.set(t);
+              latch.countDown();
+            }
+          });
+      Assertions.assertEquals("GET /signing-template/tpl_123", methodAndPath(server),
+          "the first call should get the signing template");
+      pdfGateClient.enqueue(
+          pdfGateClient.listSigningTemplatesCall(
+              ListSigningTemplatesParams.builder().limit(10).build()),
+          new PdfGateCallback<PdfGateSigningTemplateListResponse>() {
+            @Override
+            public void onSuccess(okhttp3.Call call, PdfGateSigningTemplateListResponse value) {
+              templateList.set(value);
+              latch.countDown();
+            }
+
+            @Override
+            public void onFailure(okhttp3.Call call, Throwable t) {
+              failure.set(t);
+              latch.countDown();
+            }
+          });
+      Assertions.assertEquals("GET /signing-templates?limit=10", methodAndPath(server),
+          "the second call should list the signing templates");
+
+      Assertions.assertTrue(latch.await(2, TimeUnit.SECONDS), "both callbacks should be called");
+      Assertions.assertNull(failure.get(), "no call should fail");
+      Assertions.assertEquals("tpl_123", template.get().getId(),
+          "signing template should be parsed");
+      Assertions.assertEquals(1, templateList.get().getSigningTemplates().size(),
+          "signing template list should be parsed");
+    }
+  }
+
+  @Test
+  public void signingTemplateErrorsSurfaceAsPdfGateException() throws Exception {
+    String body = PdfGateJson.gson().toJson(mapOf(
+        "statusCode", 404,
+        "error", "Not Found",
+        "message", "Signing template not found"
+    ));
+
+    try (MockWebServer server = new MockWebServer()) {
+      server.enqueue(jsonResponse(404, body));
+      server.start();
+
+      PdfGate pdfGateClient = buildClient(server.url("/").toString());
+      PdfGateException error = Assertions.assertThrows(PdfGateException.class, () ->
+          pdfGateClient.getSigningTemplate(
+              GetSigningTemplateParams.builder().id("tpl_missing").build()),
+          "an unknown signing template should throw");
+      Assertions.assertEquals(404, error.getStatusCode(), "status code should be exposed");
+      Assertions.assertTrue(error.getResponseBody().contains("Signing template not found"),
+          "the API message should be exposed");
+    }
+  }
 }

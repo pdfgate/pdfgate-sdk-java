@@ -506,6 +506,131 @@ final class PdfGateCallBuilder {
   }
 
   /**
+   * Builds the call for creating a signing template.
+   */
+  Call buildCreateSigningTemplateCall(CreateSigningTemplateParams params) {
+    validateCreateSigningTemplateParams(params);
+    String jsonBody = PdfGateJson.gson().toJson(params);
+    RequestBody body = RequestBody.create(jsonBody, JSON_MEDIA_TYPE);
+    Request request = authorizedRequestFor(urlBuilder.signingTemplate())
+        .post(body)
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
+   * Builds the call for listing the signing templates of the account. The page and
+   * the limit are sent as query parameters only when they are set.
+   */
+  Call buildListSigningTemplatesCall(ListSigningTemplatesParams params) {
+    String requestUrl = urlBuilder.signingTemplates();
+    HttpUrl url = HttpUrl.parse(requestUrl);
+    if (url == null) {
+      throw new IllegalArgumentException("Failed to build signing templates URL.");
+    }
+    HttpUrl.Builder requestUrlBuilder = url.newBuilder();
+    if (params != null && params.getPage() != null) {
+      requestUrlBuilder.addQueryParameter("page", params.getPage().toString());
+    }
+    if (params != null && params.getLimit() != null) {
+      requestUrlBuilder.addQueryParameter("limit", params.getLimit().toString());
+    }
+    Request request = new Request.Builder()
+        .url(requestUrlBuilder.build())
+        .header("Authorization", "Bearer " + apiKey)
+        .get()
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
+   * Builds the call for retrieving a signing template.
+   */
+  Call buildGetSigningTemplateCall(GetSigningTemplateParams params) {
+    validateGetSigningTemplateParams(params);
+    Request request = authorizedRequestFor(urlBuilder.signingTemplate(params.getId()))
+        .get()
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
+   * Builds the call for updating a signing template. Only the values that are set
+   * are sent, and the id goes in the path, not in the body.
+   */
+  Call buildUpdateSigningTemplateCall(UpdateSigningTemplateParams params) {
+    validateUpdateSigningTemplateParams(params);
+    UpdateSigningTemplateJsonPayload payload = new UpdateSigningTemplateJsonPayload(
+        params.getName(),
+        params.getMetadata(),
+        params.getDocuments()
+    );
+    String jsonBody = PdfGateJson.gson().toJson(payload);
+    RequestBody body = RequestBody.create(jsonBody, JSON_MEDIA_TYPE);
+    Request request = authorizedRequestFor(urlBuilder.signingTemplate(params.getId()))
+        .patch(body)
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
+   * Builds the call for deleting a signing template.
+   */
+  Call buildDeleteSigningTemplateCall(DeleteSigningTemplateParams params) {
+    validateDeleteSigningTemplateParams(params);
+    Request request = authorizedRequestFor(urlBuilder.signingTemplate(params.getId()))
+        .delete()
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
+   * Builds the call for creating an envelope from a signing template. The id goes in
+   * the path, not in the body.
+   */
+  Call buildCreateSigningTemplateEnvelopeCall(CreateSigningTemplateEnvelopeParams params) {
+    validateCreateSigningTemplateEnvelopeParams(params);
+    CreateSigningTemplateEnvelopeJsonPayload payload =
+        new CreateSigningTemplateEnvelopeJsonPayload(
+            params.getDocuments(),
+            params.getRequesterName(),
+            params.getMetadata(),
+            params.getExpiresInDays(),
+            params.getBrandingId(),
+            params.getRequestSubject(),
+            params.getRequestNote(),
+            params.getViewers()
+        );
+    String jsonBody = PdfGateJson.gson().toJson(payload);
+    if (params.isNoBranding()) {
+      jsonBody = createSigningTemplateEnvelopeJsonWithNoBranding(payload);
+    }
+    RequestBody body = RequestBody.create(jsonBody, JSON_MEDIA_TYPE);
+    Request request = authorizedRequestFor(urlBuilder.signingTemplateEnvelope(params.getId()))
+        .post(body)
+        .build();
+
+    OkHttpClient client = clientWithTimeout(config.getDefaultTimeout());
+
+    return client.newCall(request);
+  }
+
+  /**
    * Builds the call for creating a stored recipient.
    */
   Call buildCreateRecipientCall(CreateRecipientParams params) {
@@ -1392,6 +1517,82 @@ final class PdfGateCallBuilder {
     return NULL_WRITING_GSON.toJson(json);
   }
 
+  /**
+   * Validates create signing template request parameters.
+   */
+  private void validateCreateSigningTemplateParams(CreateSigningTemplateParams params) {
+    if (params == null) {
+      throw new IllegalArgumentException("params must be provided.");
+    }
+    if (Strings.isBlank(params.getName())) {
+      throw new IllegalArgumentException("name must be provided.");
+    }
+    if (params.getDocuments() == null || params.getDocuments().isEmpty()) {
+      throw new IllegalArgumentException("documents must be provided.");
+    }
+  }
+
+  /**
+   * Validates get signing template request parameters.
+   */
+  private void validateGetSigningTemplateParams(GetSigningTemplateParams params) {
+    if (params == null) {
+      throw new IllegalArgumentException("params must be provided.");
+    }
+    if (Strings.isBlank(params.getId())) {
+      throw new IllegalArgumentException("id must be provided.");
+    }
+  }
+
+  /**
+   * Validates update signing template request parameters.
+   */
+  private void validateUpdateSigningTemplateParams(UpdateSigningTemplateParams params) {
+    if (params == null) {
+      throw new IllegalArgumentException("params must be provided.");
+    }
+    if (Strings.isBlank(params.getId())) {
+      throw new IllegalArgumentException("id must be provided.");
+    }
+  }
+
+  /**
+   * Validates delete signing template request parameters.
+   */
+  private void validateDeleteSigningTemplateParams(DeleteSigningTemplateParams params) {
+    if (params == null) {
+      throw new IllegalArgumentException("params must be provided.");
+    }
+    if (Strings.isBlank(params.getId())) {
+      throw new IllegalArgumentException("id must be provided.");
+    }
+  }
+
+  /**
+   * Validates create signing template envelope request parameters.
+   */
+  private void validateCreateSigningTemplateEnvelopeParams(
+      CreateSigningTemplateEnvelopeParams params) {
+    if (params == null) {
+      throw new IllegalArgumentException("params must be provided.");
+    }
+    if (Strings.isBlank(params.getId())) {
+      throw new IllegalArgumentException("id must be provided.");
+    }
+  }
+
+  /**
+   * Builds the create signing template envelope body with an explicit
+   * {@code "brandingId": null}, which the API reads as "use no branding". The default
+   * serializer leaves nulls out.
+   */
+  private String createSigningTemplateEnvelopeJsonWithNoBranding(
+      CreateSigningTemplateEnvelopeJsonPayload payload) {
+    JsonObject json = PdfGateJson.gson().toJsonTree(payload).getAsJsonObject();
+    json.add("brandingId", JsonNull.INSTANCE);
+    return NULL_WRITING_GSON.toJson(json);
+  }
+
   private void addCommonFields(MultipartBody.Builder bodyBuilder, Long preSignedUrlExpiresIn,
                                Object metadata) {
     if (preSignedUrlExpiresIn != null) {
@@ -1452,6 +1653,44 @@ final class PdfGateCallBuilder {
       this.primaryColor = primaryColor;
       this.isDefault = isDefault;
       this.metadata = metadata;
+    }
+  }
+
+  private static final class UpdateSigningTemplateJsonPayload {
+    private final String name;
+    private final Object metadata;
+    private final java.util.List<SigningTemplateDocument> documents;
+
+    private UpdateSigningTemplateJsonPayload(String name, Object metadata,
+                                             java.util.List<SigningTemplateDocument> documents) {
+      this.name = name;
+      this.metadata = metadata;
+      this.documents = documents;
+    }
+  }
+
+  private static final class CreateSigningTemplateEnvelopeJsonPayload {
+    private final java.util.List<SigningTemplateEnvelopeDocument> documents;
+    private final String requesterName;
+    private final Object metadata;
+    private final Integer expiresInDays;
+    private final String brandingId;
+    private final String requestSubject;
+    private final String requestNote;
+    private final java.util.List<EnvelopeViewer> viewers;
+
+    private CreateSigningTemplateEnvelopeJsonPayload(
+        java.util.List<SigningTemplateEnvelopeDocument> documents, String requesterName,
+        Object metadata, Integer expiresInDays, String brandingId, String requestSubject,
+        String requestNote, java.util.List<EnvelopeViewer> viewers) {
+      this.documents = documents;
+      this.requesterName = requesterName;
+      this.metadata = metadata;
+      this.expiresInDays = expiresInDays;
+      this.brandingId = brandingId;
+      this.requestSubject = requestSubject;
+      this.requestNote = requestNote;
+      this.viewers = viewers;
     }
   }
 

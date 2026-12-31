@@ -197,6 +197,12 @@ Branding methods `createBranding`, `getBranding`, and `updateBranding` return a
 `PdfGateBrandingResponse`; `listBrandings` returns a `PdfGateBrandingListResponse` wrapping the
 brandings of the account, and `deleteBranding` returns no content.
 
+Signing template methods `createSigningTemplate`, `getSigningTemplate`, and `updateSigningTemplate`
+return a `PdfGateSigningTemplate`; `listSigningTemplates` returns a
+`PdfGateSigningTemplateListResponse` with the signing templates of the page and the pagination,
+`createSigningTemplateEnvelope` returns a `PDFGateEnvelope`, and `deleteSigningTemplate` returns no
+content.
+
 `deleteDocument`, `deleteEnvelope`, `deleteRecipient`, and `deleteWebhook` return no content. Webhook management methods
 `createWebhook` and `getWebhook` return a `PdfGateWebhookResponse`.
 
@@ -680,6 +686,96 @@ client.deleteBranding(DeleteBrandingParams.builder()
   file type, so it changes when a PNG is replaced with a JPG. The new image can take up to 10
   minutes to appear. When a branding is deleted, those envelopes show the PDFGate logo and colours
   again.
+
+## Signing templates
+
+A signing template holds one or more documents with their fillable fields and roles, and is sent
+for signing more than once. You create the template once from stored documents and create an
+envelope from it for each set of recipients.
+
+```java
+PdfGateSigningTemplate template = client.createSigningTemplate(
+    CreateSigningTemplateParams.builder()
+        .name("Employment contract")
+        .documents(Collections.singletonList(
+            SigningTemplateDocument.builder()
+                .sourceDocumentId(documentId)
+                .name("Contract")
+                .build()
+        ))
+        .metadata(Collections.singletonMap("department", "hr")) // optional
+        .build());
+
+// Each document lists its roles, and each role lists its fields.
+SigningTemplateDocumentResponse document = template.getDocuments().get(0);
+System.out.println(document.getDocumentId());
+for (SigningTemplateRoleResponse role : document.getRoles()) {
+  System.out.println(role.getName());
+}
+
+PDFGateEnvelope envelope = client.createSigningTemplateEnvelope(
+    CreateSigningTemplateEnvelopeParams.builder()
+        .id(template.getId())
+        .requesterName("John Doe")
+        .documents(Collections.singletonList(
+            SigningTemplateEnvelopeDocument.builder()
+                .documentId(document.getDocumentId())
+                .recipients(Arrays.asList(
+                    EnvelopeRecipient.builder()
+                        .role("employee")
+                        .email("anna@example.com")
+                        .name("Anna Smith")
+                        .build(),
+                    EnvelopeRecipient.builder()
+                        .role("manager")
+                        .email("john@example.com")
+                        .name("John Doe")
+                        .build()
+                ))
+                .build()
+        ))
+        .build());
+System.out.println(envelope.getTemplate().get().getVersion()); // 1
+
+client.sendEnvelope(SendEnvelopeParams.builder().id(envelope.getId()).build());
+
+PdfGateSigningTemplateListResponse list = client.listSigningTemplates(
+    ListSigningTemplatesParams.builder().page(1).limit(20).build());
+PdfGateSigningTemplate fetched = client.getSigningTemplate(GetSigningTemplateParams.builder()
+    .id(template.getId())
+    .build());
+
+// Only the values you set change. `documents` replaces every document of the template.
+PdfGateSigningTemplate updated = client.updateSigningTemplate(
+    UpdateSigningTemplateParams.builder()
+        .id(template.getId())
+        .name("Employment contract 2026")
+        .build());
+
+client.deleteSigningTemplate(DeleteSigningTemplateParams.builder()
+    .id(template.getId())
+    .build());
+```
+
+- A source document must be a stored document with fillable fields. The template gets its own
+  copy, so a later change or deletion of the source document does not change the template.
+- The roles of a template document come from the `role` of its fields. A document whose fields have
+  no role gets one role named `Recipient 1`.
+- `createSigningTemplateEnvelope` takes the parameters of `createEnvelope`, with each document
+  named by the `documentId` it has in the template. The request must include every document of the
+  template, each recipient needs a `role` of its document, and every role needs exactly one
+  recipient.
+- The envelope gets its own copy of every document and is created in the `created` status, so it is
+  sent with `sendEnvelope`. Its `getTemplate()` holds the ID of the template and the version it had
+  when the envelope was created. It is empty on an envelope that was not created from a signing
+  template.
+- The version goes up by one when an envelope is created after the documents, the roles or the
+  fields of the template changed. A template has no version until its first envelope, so
+  `getVersion()` is empty.
+- `listSigningTemplates()` without parameters returns the first page of 20. `getSigningTemplates()`
+  holds the signing templates of the page, newest first, and `getPagination()` holds the page, the
+  limit and the totals.
+- Signing templates built in the dashboard are returned by these methods too.
 
 ## Manage recipients
 

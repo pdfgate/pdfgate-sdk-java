@@ -24,6 +24,7 @@ public final class PDFGateEnvelope {
   private String requestSubject;
   private String requestNote;
   private List<EnvelopeViewerResponse> viewers;
+  private EnvelopeTemplateResponse template;
 
   /**
    * Creates an empty envelope instance for JSON deserialization.
@@ -159,6 +160,18 @@ public final class PDFGateEnvelope {
     return Optional.ofNullable(viewers);
   }
 
+  /**
+   * Returns the signing template the envelope was created from, if present.
+   *
+   * <p>Present only on envelopes created from a signing template. It holds the ID of
+   * the template and the version it had when the envelope was created.
+   *
+   * @return the signing template the envelope was created from, if present.
+   */
+  public Optional<EnvelopeTemplateResponse> getTemplate() {
+    return Optional.ofNullable(template);
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -181,12 +194,14 @@ public final class PDFGateEnvelope {
         && Objects.equals(brandingId, that.brandingId)
         && Objects.equals(requestSubject, that.requestSubject)
         && Objects.equals(requestNote, that.requestNote)
-        && Objects.equals(viewers, that.viewers);
+        && Objects.equals(viewers, that.viewers)
+        && Objects.equals(template, that.template);
   }
 
   @Override
   public int hashCode() {
     return Objects.hash(id, status, documents, createdAt, expiresAt, completedAt, expiredAt,
-        voidedAt, voidReason, metadata, brandingId, requestSubject, requestNote, viewers);
+        voidedAt, voidReason, metadata, brandingId, requestSubject, requestNote, viewers,
+        template);
   }
 }
